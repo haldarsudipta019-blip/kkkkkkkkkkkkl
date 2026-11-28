@@ -1,0 +1,8 @@
+{
+  "name": "Phantom Chat Official",
+  "description": "A ghostly, high-performance, identity-less communication terminal for absolute privacy and secure, auto-destructing rooms.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "pairingCodes": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
