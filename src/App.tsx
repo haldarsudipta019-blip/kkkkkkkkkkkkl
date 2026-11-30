@@ -255,11 +255,16 @@ export default function App() {
   const [introRevealed, setIntroRevealed] = useState(() => {
     try {
       const introSeen = safeSessionStorage.getItem("phantom_vault_seen") === "true";
-      return introSeen;
+      const prefersReduced = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // If the intro is skipped for reduced-motion users, reveal the app immediately.
+      return introSeen || prefersReduced;
     } catch (e) {
       return true;
     }
   });
+
+  // Defensive fallback: never leave the app hidden when the intro is not mounted.
+  const contentRevealed = introRevealed || !showIntro;
 
   // Navigation / Routing
   const [route, setRoute] = useState<"landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust">(() => {
@@ -4179,7 +4184,7 @@ export default function App() {
 
       {/* Relative Foreground Wrapper Above Fixed Backdrop */}
       <div className="relative z-10 min-h-screen w-full bg-transparent">
-        <div className={`relative ${route === "chat" ? "h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden" : "min-h-[100dvh]"} bg-transparent text-white w-full flex flex-col font-sans select-none overflow-x-hidden ${!introRevealed ? "opacity-0 translate-y-2 pointer-events-none" : "transition-all duration-[400ms] ease-out opacity-100 translate-y-0"}`}>
+        <div className={`relative ${route === "chat" ? "h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden" : "min-h-[100dvh]"} bg-transparent text-white w-full flex flex-col font-sans select-none overflow-x-hidden ${!contentRevealed ? "opacity-0 translate-y-2 pointer-events-none" : "transition-all duration-[400ms] ease-out opacity-100 translate-y-0"}`}>
 
       {/* RENDER VIEW ROUTE */}
 
