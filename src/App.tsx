@@ -84,6 +84,7 @@ import FriendsPage from "./components/FriendsPage";
 import { VaultXConsole } from "./components/VaultXConsole";
 import { TurnstileWidget } from "./components/TurnstileWidget";
 import { TerminalGate } from "./components/TerminalGate";
+import { AgeGateModal, type PhantomClearance } from "./components/AgeGateModal";
 import { NavigationDrawer } from "./components/NavigationDrawer";
 import { UpdateModal } from "./components/UpdateModal";
 import { initUpdateManager, subscribeToUpdates } from "./utils/pwaUpdate";
@@ -110,6 +111,7 @@ import {
   type DerivedNullStateRoomKey,
 } from "./utils/crypto";
 import { initFetchInterceptor, connectRoomStream } from "./utils/fetchInterceptor";
+import { containsExplicitContent } from "./workers/relay";
 
 initFetchInterceptor();
 
@@ -303,6 +305,28 @@ export default function App() {
     } catch (e) {}
     return "landing";
   });
+
+  const [clearance, setClearance] = useState<PhantomClearance | null>(() => {
+    const stored = safeSessionStorage.getItem("phantom_clearance");
+    return stored === "18_unrestricted" || stored === "under_18_protected" ? stored : null;
+  });
+  const [showAgeGate, setShowAgeGate] = useState(false);
+  const [globalLobbyAccessDenied, setGlobalLobbyAccessDenied] = useState(false);
+
+  useEffect(() => {
+    if (route === "gate" && !clearance) {
+      setShowAgeGate(true);
+    }
+    if (route === "globallobby" && clearance !== "18_unrestricted") {
+      if (clearance === "under_18_protected") {
+        setGlobalLobbyAccessDenied(true);
+        window.history.replaceState({}, "", "/terminal");
+        setRoute("gate");
+      } else {
+        setShowAgeGate(true);
+      }
+    }
+  }, [route, clearance]);
 
   // 6-Digit Browser Identity Sync Context
   const {
@@ -3016,6 +3040,13 @@ export default function App() {
     optSecretKey?: string
   ) => {
     const targetRoute = newRoute === "world-chat" ? "globallobby" : newRoute;
+    if (targetRoute === "globallobby" && clearance !== "18_unrestricted") {
+      setGlobalLobbyAccessDenied(true);
+      if (!clearance) setShowAgeGate(true);
+      window.history.pushState({}, "", "/terminal");
+      setRoute("gate");
+      return;
+    }
     addTerminalLog("NAV", `ROUTE CHANGED: ${(targetRoute || "").toUpperCase()}`);
     if (targetRoute === "v8x-99a2-tr") {
       window.history.pushState({}, "", "/v8x-99a2-tr");
@@ -3050,6 +3081,17 @@ export default function App() {
       window.history.pushState({}, "", "/terminal");
     }
     setRoute(newRoute);
+  };
+
+  const handleClearanceSelection = (nextClearance: PhantomClearance) => {
+    safeSessionStorage.setItem("phantom_clearance", nextClearance);
+    setClearance(nextClearance);
+    setShowAgeGate(false);
+    if (nextClearance === "under_18_protected" && route === "globallobby") {
+      setGlobalLobbyAccessDenied(true);
+      window.history.replaceState({}, "", "/terminal");
+      setRoute("gate");
+    }
   };
 
   const copyRoomCode = () => {
@@ -3129,6 +3171,23 @@ export default function App() {
     navigateTo("gate");
   };
 
+  const terminateRoomForAbuse = async (reason = "PROTECTED_STREAM_ABUSE") => {
+    const roomCode = activeRoom?.roomCode;
+    if (!roomCode) return;
+    try {
+      await fetch("/api/rooms/terminate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomCode, requesterDna: myDna, reason }),
+      });
+    } catch (err) {
+      console.warn("Protected-room termination request failed:", err);
+    } finally {
+      addTerminalLog("SAFETY", "PROTECTED STREAM TERMINATED AFTER ABUSIVE CONTENT DETECTION");
+      handleExitRoom();
+    }
+  };
+
   // Host toggles room lock in real time
   const handleToggleRoomLock = async () => {
     if (!activeRoom?.roomCode) return;
@@ -3197,6 +3256,8 @@ export default function App() {
           timerDuration: finalTimer,
           duration: finalTimer,
           roomType: roomType,
+          clearance,
+          pool: clearance === "under_18_protected" ? "under_18" : "adult",
           createdByPro: isPro,
           maxPeers,
           createdAt: creationTime,
@@ -3207,6 +3268,8 @@ export default function App() {
             maxPeers,
             createdAt: creationTime,
             roomType: roomType,
+            clearance,
+            pool: clearance === "under_18_protected" ? "under_18" : "adult",
             creatorDna: myDna,
           },
           turnstileToken: effectiveToken,
@@ -3255,8 +3318,10 @@ export default function App() {
             timerSeconds: finalTimer,
             timerDuration: finalTimer,
             duration: finalTimer,
-            roomType: roomType,
-            createdByPro: isPro,
+          roomType: roomType,
+          clearance,
+          pool: clearance === "under_18_protected" ? "under_18" : "adult",
+          createdByPro: isPro,
             maxPeers,
             createdAt: roomCreatedAt,
             roomConfig: {
@@ -3292,6 +3357,8 @@ export default function App() {
           remainingSeconds,
           hasExpired: false,
           roomType: roomType,
+          clearance,
+          pool: clearance === "under_18_protected" ? "under_18" : "adult",
           status: "ACTIVE",
           participants: [myDna],
           activeParticipants: [cleanCreatorDna],
@@ -3361,6 +3428,8 @@ export default function App() {
         body: JSON.stringify({
           roomCode: cleanJoinCode,
           requesterDna: myDna,
+          clearance,
+          pool: clearance === "under_18_protected" ? "under_18" : "adult",
           turnstileToken: effectiveToken,
           "cf-turnstile-response": effectiveToken
         })
@@ -3750,6 +3819,15 @@ export default function App() {
     }
     if (!activeRoom) return;
 
+    if (
+      clearance === "under_18_protected" &&
+      type === "text" &&
+      containsExplicitContent(payloadText)
+    ) {
+      await terminateRoomForAbuse("PROTECTED_STREAM_ABUSE");
+      return;
+    }
+
     const validMediaUrl = (type === "image" || type === "audio") && resolvedFileUrl ? resolvedFileUrl.trim() : "";
     const rawContentToEncrypt = type === "text" ? payloadText : validMediaUrl;
 
@@ -3814,6 +3892,8 @@ export default function App() {
       ciphertext: encryptedFields.ciphertext,
       iv: encryptedFields.iv,
       isEncrypted: true,
+      clearance: clearance || undefined,
+      pool: clearance === "under_18_protected" ? "under_18" : "adult",
     };
 
     // Cache decrypted copy locally and optimistically add to UI
@@ -4262,7 +4342,9 @@ export default function App() {
                 handleResetExpiredRoom={handleResetExpiredRoom}
                 myDna={myDna}
                 navigateTo={navigateTo}
-                roomAccessDeniedError={roomAccessDeniedError}
+                clearance={clearance}
+                onOpenAgeGate={() => setShowAgeGate(true)}
+                roomAccessDeniedError={roomAccessDeniedError || (globalLobbyAccessDenied ? "GLOBAL LOBBY REQUIRES 18+ CLEARANCE" : null)}
               />
             </div>
           )}
@@ -4715,7 +4797,9 @@ export default function App() {
                 handleResetExpiredRoom={handleResetExpiredRoom}
                 myDna={myDna}
                 navigateTo={navigateTo}
-                roomAccessDeniedError={roomAccessDeniedError}
+                clearance={clearance}
+                onOpenAgeGate={() => setShowAgeGate(true)}
+                roomAccessDeniedError={roomAccessDeniedError || (globalLobbyAccessDenied ? "GLOBAL LOBBY REQUIRES 18+ CLEARANCE" : null)}
               />
             </div>
           )}
@@ -5128,6 +5212,15 @@ export default function App() {
     )}
 
       {/* 6-Digit Browser Sync Modal */}
+      <AgeGateModal
+        isOpen={showAgeGate}
+        onSelectClearance={handleClearanceSelection}
+        onCancel={() => {
+          setShowAgeGate(false);
+          if (!clearance && route === "gate") navigateTo("landing");
+        }}
+      />
+
       {isPairingModalOpen && (
         <PairingModal
           isOpen={isPairingModalOpen}

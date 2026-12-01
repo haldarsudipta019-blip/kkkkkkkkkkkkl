@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
+import ReCAPTCHA from "react-google-recaptcha";
 import { ref, set } from "firebase/database";
 import {
   Smartphone,
@@ -28,6 +29,10 @@ import {
 } from "../services/pairing";
 import { isMobileDevice } from "../utils/deviceHash";
 import { useSession, DEVICE_SYNC_EVENT } from "../context/SessionContext";
+
+const BROWSER_SYNC_RECAPTCHA_SITEKEY =
+  import.meta.env.VITE_RECAPTCHA_BROWSER_SYNC_SITE_KEY ||
+  "6Ld6KDsuAAAAAHKg7nOwgXMVFuo9XyQfS7d6dqMs";
 
 export interface SyncModalProps {
   isOpen: boolean;
@@ -93,12 +98,15 @@ export function SyncModal({
   const [isConsuming, setIsConsuming] = useState<boolean>(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinSuccess, setJoinSuccess] = useState<boolean>(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [isVerifyingCaptcha, setIsVerifyingCaptcha] = useState(false);
 
   // References & Ref Guards
   const digitInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const timerIntervalRef = useRef<any>(null);
   const hasAutoSubmittedRef = useRef<string>("");
   const hasInitializedRef = useRef<boolean>(false);
+  const captchaRef = useRef<ReCAPTCHA | null>(null);
 
   // Unlink / Change Host handler to reset locked state and reactivate PIN inputs
   const handleUnlink = useCallback(() => {
@@ -243,6 +251,10 @@ export function SyncModal({
       setDigits(["", "", "", "", "", ""]);
       setJoinError(null);
       setJoinSuccess(false);
+      setCaptchaToken(null);
+      try {
+        captchaRef.current?.reset();
+      } catch {}
       hasAutoSubmittedRef.current = "";
 
       if (typeof window !== "undefined" && window.localStorage) {
@@ -338,16 +350,31 @@ export function SyncModal({
   const handleConsume = useCallback(
     async (rawCodeToConsume: string) => {
       // Guard against code consumption when device is permanently locked
-      if (isLocked) return;
+      if (isLocked || isVerifyingCaptcha) return;
 
       const cleanCode = String(rawCodeToConsume || "").replace(/\D/g, "");
       if (cleanCode.length !== 6 || isConsuming) return;
+      if (!captchaToken) {
+        setJoinError("Complete the browser-sync reCAPTCHA before synchronizing.");
+        return;
+      }
 
       setIsConsuming(true);
+      setIsVerifyingCaptcha(true);
       setJoinError(null);
       hasAutoSubmittedRef.current = cleanCode;
 
       try {
+        const captchaResponse = await fetch("/api/verify-captcha", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: captchaToken, purpose: "browser-sync" }),
+        });
+        const captchaData = await captchaResponse.json().catch(() => ({ success: false }));
+        if (!captchaResponse.ok || !captchaData?.success) {
+          throw new Error(captchaData?.error || "Browser-sync reCAPTCHA verification failed.");
+        }
+
         const hostDeviceId = await consumePairingCode(
           cleanCode,
           (syncedId) => {
@@ -418,11 +445,16 @@ export function SyncModal({
             : "Invalid or non-existent pairing code. Please check and try again."
         );
         hasAutoSubmittedRef.current = "";
+        setCaptchaToken(null);
+        try {
+          captchaRef.current?.reset();
+        } catch {}
       } finally {
         setIsConsuming(false);
+        setIsVerifyingCaptcha(false);
       }
     },
-    [isLocked, isConsuming, updateDeviceId, setDeviceId, onPairSuccess, onClose]
+    [isLocked, isConsuming, isVerifyingCaptcha, captchaToken, updateDeviceId, setDeviceId, onPairSuccess, onClose]
   );
 
   // Handle typing into any of the 6 individual digit boxes
@@ -767,6 +799,33 @@ export function SyncModal({
               </p>
             )}
 
+            {!isLocked && (
+              <div className="space-y-2 rounded-xl border border-slate-800 bg-[#070b14] p-3">
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-300 text-center">
+                  Human verification required
+                </div>
+                <div className="flex justify-center overflow-x-auto">
+                  <ReCAPTCHA
+                    ref={captchaRef}
+                    sitekey={BROWSER_SYNC_RECAPTCHA_SITEKEY}
+                    theme="dark"
+                    onChange={(token) => {
+                      setCaptchaToken(token);
+                      setJoinError(null);
+                    }}
+                    onExpired={() => {
+                      setCaptchaToken(null);
+                      setJoinError("Browser-sync reCAPTCHA expired. Please verify again.");
+                    }}
+                    onErrored={() => {
+                      setCaptchaToken(null);
+                      setJoinError("Browser-sync reCAPTCHA failed to load. Please retry.");
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Single 6-Box Digit Input Array */}
             <div className="space-y-2.5">
               <label
@@ -793,7 +852,7 @@ export function SyncModal({
                     onChange={(e) => handleBoxChange(idx, e.target.value)}
                     onKeyDown={(e) => handleBoxKeyDown(idx, e)}
                     onPaste={handleBoxPaste}
-                    disabled={isLocked || isConsuming || joinSuccess}
+                    disabled={isLocked || isConsuming || isVerifyingCaptcha || joinSuccess}
                     aria-label={`Sync code digit ${idx + 1}`}
                     className={`w-11 h-13 sm:w-12 sm:h-14 rounded-xl border-2 text-center font-mono text-xl sm:text-2xl font-bold outline-none transition-all ${
                       isLocked
@@ -858,10 +917,10 @@ export function SyncModal({
             ) : (
               <button
                 type="button"
-                disabled={joinedCode.length !== 6 || isConsuming || joinSuccess}
+                disabled={joinedCode.length !== 6 || !captchaToken || isConsuming || isVerifyingCaptcha || joinSuccess}
                 onClick={() => handleConsume(joinedCode)}
                 className={`w-full py-3 px-4 rounded-xl font-mono font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-all ${
-                  joinedCode.length === 6 && !isConsuming && !joinSuccess
+                  joinedCode.length === 6 && Boolean(captchaToken) && !isConsuming && !isVerifyingCaptcha && !joinSuccess
                     ? "bg-gradient-to-r from-cyan-500 to-emerald-400 hover:from-cyan-400 hover:to-emerald-300 text-slate-950 shadow-[0_0_20px_rgba(6,182,212,0.4)] cursor-pointer active:scale-[0.99]"
                     : "bg-slate-800/80 text-slate-500 border border-slate-700/60 cursor-not-allowed opacity-60"
                 }`}

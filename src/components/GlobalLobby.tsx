@@ -22,8 +22,9 @@ import { SwipeableMessage } from "./SwipeableMessage";
 import { sendRoomMessage, subscribeToRoomMessages } from "../utils/realtimeDb";
 
 const RECAPTCHA_SITEKEY =
+  import.meta.env.VITE_RECAPTCHA_GLOBAL_LOBBY_SITE_KEY ||
   import.meta.env.VITE_RECAPTCHA_SITE_KEY ||
-  "6LctDCEuAAAAAFaKW0U7rk9gW7Xl-bSfKTN3IOLZ";
+  "6LdzKDsuAAAAAGP7qyBAUoCBrKOYeYIHgTvOmFac";
 const LOBBY_VERIFIED_KEY = "phantom_lobby_verified";
 const LOBBY_ALIAS_KEY = "phantom_lobby_alias";
 const VERIFICATION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours

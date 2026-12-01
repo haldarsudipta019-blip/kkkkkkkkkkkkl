@@ -17,7 +17,7 @@ const runTransaction = async (_db: any, fn: any) => fn({
   set: async (ref: any, data: any) => setDoc(ref, data)
 });
 import { FEATURED_SUBMISSIONS, SEED_DISCUSSIONS, SEED_PROPOSALS } from "./src/data/featuredSubmissions";
-import { sanitizeProtectedStreamMessage } from "./src/workers/relay";
+import { sanitizeProtectedStreamMessage, containsExplicitContent } from "./src/workers/relay";
 
 async function startServer() {
   const app = express();
@@ -173,7 +173,7 @@ async function startServer() {
       roomsCreatedCount: 0,
       totalMessagesSent: 0,
     },
-    rooms: {} as Record<string, { roomCode: string; creatorDna: string; timerSeconds: number; timerDuration?: number; duration?: number; roomType?: string; createdByPro?: boolean; maxPeers?: number; participants?: string[]; createdAt: number; roomCreatedAt?: number; roomEndsAt?: number; status?: string; connectingAt?: number }>,
+    rooms: {} as Record<string, { roomCode: string; creatorDna: string; timerSeconds: number; timerDuration?: number; duration?: number; roomType?: string; createdByPro?: boolean; maxPeers?: number; participants?: string[]; createdAt: number; roomCreatedAt?: number; roomEndsAt?: number; status?: string; connectingAt?: number; clearance?: string; pool?: string }>,
     clips: [] as any[],
     uploads: {} as Record<string, number>,
     reports: {} as Record<string, any>,
@@ -980,6 +980,7 @@ async function startServer() {
 
   // Message store for each active room code (roomCode -> Message[])
   const messagesDB = new Map<string, any[]>();
+  const terminatedRooms = new Map<string, { terminatedAt: number; reason: string }>();
 
   // SSE client connections (roomCode -> express response list)
   const sseClients = new Map<string, any[]>();
@@ -1220,6 +1221,32 @@ async function startServer() {
 
   // API Endpoints
 
+  app.post("/api/rooms/terminate", (req, res) => {
+    const roomCode = String(req.body?.roomCode || "").trim();
+    const requesterDna = String(req.body?.requesterDna || "").trim().toUpperCase();
+    const reason = String(req.body?.reason || "SAFETY_POLICY").slice(0, 80);
+    const room = state.rooms[roomCode];
+    if (!room || !requesterDna) {
+      return res.status(400).json({ success: false, error: "Room and participant are required." });
+    }
+
+    const participants = new Set([
+      String(room.creatorDna || "").toUpperCase(),
+      ...(room.participants || []).map((p) => String(p).toUpperCase()),
+    ].filter(Boolean));
+    if (!participants.has(requesterDna)) {
+      return res.status(403).json({ success: false, error: "Only an active room participant can terminate the room." });
+    }
+
+    terminatedRooms.set(roomCode, { terminatedAt: Date.now(), reason });
+    room.status = "ROOM_TERMINATED";
+    messagesDB.delete(roomCode);
+    roomTypers.delete(roomCode);
+    broadcastToRoom(roomCode, { type: "room_terminated", reason });
+    saveState();
+    return res.json({ success: true, status: "ROOM_TERMINATED" });
+  });
+
   // Room messages REST and Stream sync
   app.get("/api/rooms/messages/:roomCode", async (req, res) => {
     const { roomCode } = req.params;
@@ -1241,9 +1268,19 @@ async function startServer() {
     const { roomCode } = req.params;
     const { id, type, senderDna, nickname, text, fileUrl, mediaUrl, timestamp, gender } = req.body;
     const resolvedMediaUrl = mediaUrl || fileUrl || "";
+
+    const terminated = terminatedRooms.get(roomCode);
+    const persistedTermination = state.rooms[roomCode]?.status === "ROOM_TERMINATED";
+    if (terminated || persistedTermination) {
+      return res.status(410).json({ error: "Room terminated by the safety gateway.", status: "ROOM_TERMINATED", reason: terminated?.reason || "SAFETY_POLICY" });
+    }
     
     if (!senderDna || !nickname) {
       return res.status(400).json({ error: "Missing sender information" });
+    }
+
+    if (roomCode === "global-lobby" && volatileQuarantineMap.has(`dna_${String(senderDna).toUpperCase()}`)) {
+      return res.status(429).json({ error: "Global Lobby access temporarily suspended by the abuse-protection gateway.", status: "QUARANTINED", retryAfter: 900 });
     }
 
     // Strict absolute text-only security gate for world chat / global lobby
@@ -1264,6 +1301,29 @@ async function startServer() {
       req.body.pool === "minor" ||
       req.query.pool === "minor" ||
       req.query.pool === "under_18";
+
+    if (containsExplicitContent(cleanText)) {
+      if (roomCode === "global-lobby") {
+        const quarantineKey = `dna_${String(senderDna).toUpperCase()}`;
+        volatileQuarantineMap.set(quarantineKey, {
+          quarantinedAt: Date.now(),
+          timer: setTimeout(() => volatileQuarantineMap.delete(quarantineKey), 15 * 60 * 1000),
+          reason: "GLOBAL_LOBBY_ABUSE",
+        });
+        return res.status(403).json({ error: "Message blocked by the abuse-protection gateway.", status: "ABUSE_BLOCKED", retryAfter: 900 });
+      }
+      if (isMinorStream || req.body.clearance === "under_18_protected") {
+        const room = state.rooms[roomCode];
+        if (room) {
+          room.status = "ROOM_TERMINATED";
+          terminatedRooms.set(roomCode, { terminatedAt: Date.now(), reason: "PROTECTED_STREAM_ABUSE" });
+        }
+        messagesDB.delete(roomCode);
+        broadcastToRoom(roomCode, { type: "room_terminated", reason: "PROTECTED_STREAM_ABUSE" });
+        saveState();
+        return res.status(410).json({ error: "Room terminated after abusive content was detected.", status: "ROOM_TERMINATED" });
+      }
+    }
 
     if (isMinorStream) {
       const sanitized = sanitizeProtectedStreamMessage(cleanText);
@@ -3868,7 +3928,7 @@ async function startServer() {
 
   // Save Room Configuration
   app.post("/api/database/room", async (req, res) => {
-    const { roomCode, creatorDna, timerSeconds, roomType } = req.body;
+    const { roomCode, creatorDna, timerSeconds, roomType, clearance, pool } = req.body;
     const turnstileToken = req.body["cf-turnstile-response"] || req.body.turnstileToken;
     if (!roomCode || !creatorDna || !timerSeconds) {
       return res.status(400).json({ error: "Missing fields" });
@@ -3904,6 +3964,8 @@ async function startServer() {
       roomType: finalRoomType,
       createdByPro: isPro,
       maxPeers,
+      clearance: clearance === "under_18_protected" ? "under_18_protected" : "18_unrestricted",
+      pool: pool === "under_18" ? "under_18" : "adult",
       participants: [key],
       createdAt,
       roomCreatedAt: createdAt,
