@@ -1,223 +1,39 @@
 import { Terminal, Inbox, Lock, Scale } from "lucide-react";
 
-export interface FaqItem {
-  id: string;
-  question: string;
-  answer: string;
-}
-
-export interface FaqCategory {
-  id: "terminal" | "inboxes" | "controls" | "legal";
-  title: string;
-  description: string;
-  icon: typeof Terminal;
-  items: FaqItem[];
-}
+export interface FaqItem { id: string; question: string; answer: string; }
+export interface FaqCategory { id: "terminal" | "inboxes" | "controls" | "legal"; title: string; description: string; icon: typeof Terminal; items: FaqItem[]; }
 
 export const faqCategories: FaqCategory[] = [
-  {
-    id: "terminal",
-    title: "Terminal & Setup",
-    description:
-      "Pseudonymous Device IDs, Sync Browser pairing, PWA installation, terminal settings, and privacy.",
-    icon: Terminal,
-    items: [
-      {
-        id: "q1",
-        question:
-          "What is my Device ID (TR-XXXXX), and why is it identical across browsers on my phone?",
-        answer:
-          "Your Device ID is a pseudonymous identifier PhantomChat uses for browser pairing, contacts, and inbox delivery. It may be the same across browsers on your phone, but this isn’t guaranteed. Use Sync Browser to copy the same ID to another browser.",
-      },
-      {
-        id: "q2",
-        question: "How do I install Phantom Chat as a Web App (PWA)?",
-        answer:
-          'Open the Phantom Navigation menu in /terminal and select "Install Web App (PWA)". This adds Phantom Chat directly to your device home screen for launcher access.',
-      },
-      {
-        id: "q3",
-        question: "How do Sound Alerts work in my terminal settings?",
-        answer:
-          'Toggling Sound Alerts on or off in /terminal manages audio pings for new messages and invites. Use the "Test alert sound" control to verify output levels.',
-      },
-      {
-        id: "q4",
-        question:
-          "Will clearing my browser storage affect my local Device ID?",
-        answer:
-          "Yes. Clearing a browser’s site data can erase its saved Device ID. If another browser still has your ID, use Sync Browser to copy it back. If all copies are lost and you don’t have a saved copy, neither you nor our team can recover it.",
-      },
-      {
-        id: "q5",
-        question:
-          "Does Phantom Chat collect email addresses, names, or phone numbers?",
-        answer:
-          "You don’t need to provide a name, email address, or phone number to use PhantomChat’s core features. The service may still process your Device ID, the content you send, and technical information needed to operate and protect the service. See the Privacy Notice for details.",
-      },
-      {
-        id: "q6",
-        question: "Does the app track or store my real-world GPS location?",
-        answer:
-          "PhantomChat does not request access to your device’s GPS location. Like other internet services, the network or hosting providers involved in connecting to the site may be able to infer an approximate location from connection information such as an IP address.",
-      },
-      {
-        id: "q31",
-        question:
-          "How do I update Phantom Chat without clearing my browser data?",
-        answer:
-          "Use the update notice or the Check for Updates control to load the latest version. You do not need to clear your browser data. Your saved Device ID should remain in this browser. If you have Pro, keep a synced copy of your Device ID in another browser in case you later clear this browser’s site data.",
-      },
-    ],
-  },
-  {
-    id: "inboxes",
-    title: "Inboxes & Lobbies",
-    description:
-      "Transmission inbox, global broadcasts, feedback forum, and contact connections.",
-    icon: Inbox,
-    items: [
-      {
-        id: "q7",
-        question: "What is the Transmission Inbox (/inbox) used for?",
-        answer:
-          "The Transmission Inbox handles direct room invitations, contact requests, proposal notes, and system updates sent directly to your Device ID.",
-      },
-      {
-        id: "q8",
-        question: "How do I send a direct invite or message in the Inbox?",
-        answer:
-          'Open /inbox, input your peer\'s Recipient Device ID, write your message or room code, and tap "Send Message".',
-      },
-      {
-        id: "q9",
-        question: "What is the Global Lobby (/globallobby)?",
-        answer:
-          "The Global Lobby is a public broadcast feed where users can share open, temporary announcements across the network.",
-      },
-      {
-        id: "q10",
-        question:
-          "How does the 60-second broadcast decay work in the Global Lobby?",
-        answer:
-          "Global Lobby messages are removed from the active feed after about 60 seconds. This does not prevent someone from copying or saving a message, and it is not a guarantee that all technical records or temporary copies are immediately erased.",
-      },
-      {
-        id: "q11",
-        question: "What is the Ideas & Proposals forum (/ideas)?",
-        answer:
-          "/ideas is a community feedback page where users can browse, search, and submit project proposals across categories like Community, Productivity, and Media.",
-      },
-      {
-        id: "q12",
-        question: "How do Verified Contacts (/friends) work?",
-        answer:
-          "You can send handshake requests using a peer's Device ID in /friends. You can also toggle your online Presence visibility (Online/Hidden) or block peers at any time.",
-      },
-    ],
-  },
-  {
-    id: "controls",
-    title: "In-Room Controls",
-    description:
-      "In-memory chunked file streaming, steganography cover mode, panic decoy switch, and room lifespans.",
-    icon: Lock,
-    items: [
-      {
-        id: "q13",
-        question: 'What is "In-Memory File Streaming" inside a chat room?',
-        answer:
-          "Files are sent in smaller pieces to help deliver them through the room. “In-memory” describes a transfer method; it does not guarantee that every file stays only in your browser or is never temporarily processed or stored by supporting services. Only share files with people you trust.",
-      },
-      {
-        id: "q14",
-        question: 'How does "Stego Cover Mode" hide text inside photos?',
-        answer:
-          "Enabling Stego Cover Mode embeds your hidden text directly into the visual pixel bits of a cover photo. To outside observers, it appears as a standard image.",
-      },
-      {
-        id: "q15",
-        question: "How do I reveal hidden text inside a steganographic image?",
-        answer:
-          "When an image sent in Stego Cover Mode arrives in chat, tap the [STEGO PAYLOAD DETECTED] badge to extract and view the concealed message.",
-      },
-      {
-        id: "q16",
-        question: "What happens when I trigger Panic / Decoy Mode?",
-        answer:
-          "Tapping the Panic icon or entering your duress PIN unmounts active chat keys from memory and immediately switches the screen to a functional calculator decoy interface.",
-      },
-      {
-        id: "q17",
-        question: "How do I invite a friend to an active chat room?",
-        answer:
-          'Tap the "Copy Code" button in your active room header to copy the 6-digit room code, then send that code directly to your participant.',
-      },
-      {
-        id: "q18",
-        question: "What happens when a room's lifespan countdown timer reaches zero?",
-        answer:
-          "The room closes and participants can no longer use it through PhantomChat. This does not erase copies that participants saved, and it does not guarantee the immediate removal of every technical record or temporary copy.",
-      },
-    ],
-  },
-  {
-    id: "legal",
-    title: "Legal & Safety",
-    description:
-      "Acceptable use rules, zero-log compliance, reporting tools, ownership, and age requirements.",
-    icon: Scale,
-    items: [
-      {
-        id: "q23",
-        question: "What are the rules under the Terms of Service?",
-        answer:
-          "Users must use Phantom Chat lawfully. Using the network for illegal acts, harassment, exploitation, or malware distribution is strictly prohibited and results in immediate access termination.",
-      },
-      {
-        id: "q24",
-        question:
-          "Can law enforcement request my past chat logs or message history?",
-        answer:
-          "PhantomChat does not promise that no records exist. What may be available depends on what information is retained by PhantomChat and its service providers, and on copies users may have saved. We handle valid legal requests according to applicable law. See the Privacy Notice for information about data handling.",
-      },
-      {
-        id: "q25",
-        question: "How do I report abuse or safety violations?",
-        answer:
-          "Tap the Report action on any message in chat or email our trust team at support@phantomchat.space.",
-      },
-      {
-        id: "q26",
-        question:
-          "Is Phantom Chat compliant with global privacy standards (GDPR / CCPA)?",
-        answer:
-          "Not requiring a name or email address does not, by itself, establish compliance with a privacy law. What rules apply depends on the service and the data involved. See the Privacy Notice for information about data handling and privacy requests.",
-      },
-      {
-        id: "q27",
-        question: "Who owns content shared in rooms or posted on the Ideas page?",
-        answer:
-          "You remain responsible for the content you share and for having the rights needed to share it. People who can view your content may be able to copy or save it. See the Terms of Service for details about permissions involved in using PhantomChat.",
-      },
-      {
-        id: "q28",
-        question: "Am I responsible for media shared in chat rooms?",
-        answer:
-          "Yes. Users are individually responsible for ensuring that all files shared over ephemeral rooms comply with local laws and copyright regulations.",
-      },
-      {
-        id: "q29",
-        question: "What is the minimum age requirement to use Phantom Chat?",
-        answer:
-          "You must meet the minimum age stated in the Terms of Service and any higher age requirement that applies where you live. If you do not meet those requirements, do not use PhantomChat.",
-      },
-      {
-        id: "q30",
-        question: "How do I contact technical support or report bugs?",
-        answer:
-          "Contact our engineering team directly at support@phantomchat.space for assistance or bug reports.",
-      },
-    ],
-  },
+  { id: "terminal", title: "Terminal & Setup", description: "Device IDs, browser pairing, rooms, PWA installation, and privacy basics.", icon: Terminal, items: [
+    { id: "q1", question: "What is my Device ID, and is it a tracking ID?", answer: "Your Device ID is a pseudonymous app identifier used for local identity, contacts, inbox delivery, and browser synchronization. It is not your name, GPS location, advertising ID, or a tool for following your physical movements. Because it can remain stable, treat it as pseudonymous data rather than as proof of anonymity. See the Privacy Notice for details." },
+    { id: "q2", question: "Why does Phantom Chat use a Device ID?", answer: "Phantom Chat does not require an account, email address, or phone number. The Device ID gives the app a way to recognize your local terminal, route invitations, and synchronize the same app identity between browsers or devices." },
+    { id: "q3", question: "How does the 6-digit Sync Browser code work?", answer: "The short-lived code is a pairing secret, not a tracking or advertising code. Enter it only on the browser or device you want to link. It transfers the selected Phantom Chat Device ID between sessions; it does not grant access to your phone, GPS, files, camera, or other apps. Keep it private while it is active." },
+    { id: "q4", question: "Does Phantom Chat track my physical location or behavior?", answer: "Phantom Chat does not request GPS access and the Device ID is not intended to follow your movements or serve advertising. Normal web infrastructure, security tools, CAPTCHA providers, and hosting providers may still process technical connection information needed to deliver and protect the service." },
+    { id: "q5", question: "How do I install Phantom Chat as a Web App?", answer: "Open the navigation menu in /terminal and choose Install Web App (PWA), or use your browser's Add to Home screen / Install option. Installation does not create an account." },
+    { id: "q6", question: "What happens if I clear browser storage?", answer: "Clearing site data can remove the local Device ID, pairing state, and preferences. If another browser still has the identity, use Sync Browser to link it again. If every copy is lost, Phantom Chat cannot recover the identifier for you." },
+    { id: "q7", question: "Is Phantom Chat free?", answer: "Yes. The public service is currently free to use. There are no public paid tiers or subscriptions required for the core terminal, rooms, inbox, contacts, or lobby features. Features and availability may change as the service evolves." },
+  ] },
+  { id: "inboxes", title: "Inboxes & Lobbies", description: "Direct invitations, public broadcasts, contacts, and community feedback.", icon: Inbox, items: [
+    { id: "q8", question: "What is the Transmission Inbox?", answer: "The Transmission Inbox handles direct room invitations, contact requests, proposal notes, and system updates sent to your Device ID." },
+    { id: "q9", question: "What is the Global Lobby?", answer: "The Global Lobby is a public broadcast space for open, temporary announcements. Anything posted there should be treated as public and may be copied by other people." },
+    { id: "q10", question: "Why can't under-18 users access the Global Lobby?", answer: "The Global Lobby is public and has a different risk profile from protected rooms. Under-18 users are routed to the protected experience and cannot enter the public lobby." },
+    { id: "q11", question: "What is the Ideas page?", answer: "/ideas is a community feedback page where people can browse, search, and submit project proposals. Do not post confidential business information, private keys, passwords, or personal data." },
+    { id: "q12", question: "How do Verified Contacts work?", answer: "You can send handshake requests using another person's Device ID in /friends. Presence controls and blocking options help you decide who can contact you." },
+  ] },
+  { id: "controls", title: "In-Room Controls", description: "Room privacy, files, safety controls, and what ephemeral means.", icon: Lock, items: [
+    { id: "q13", question: "Do rooms have a paid-tier time limit?", answer: "No. Phantom Chat is currently free and does not offer public paid tiers. Rooms are intended to remain available without a product-tier time restriction, but a host, safety control, maintenance event, or service interruption can still close a room." },
+    { id: "q14", question: "Does ephemeral mean that nobody can save my messages?", answer: "No. Ephemeral describes the service's temporary-room design; it cannot stop another participant from taking a screenshot, downloading a file, copying text, or retaining a technical copy. Share only what you are comfortable sharing." },
+    { id: "q15", question: "What is in-memory file streaming?", answer: "Files are sent in smaller pieces to help deliver them through the room. In-memory describes a transfer method; it is not a guarantee that every file stays only in your browser or is never temporarily processed by supporting services." },
+    { id: "q16", question: "How does Stego Cover Mode work?", answer: "When available, Stego Cover Mode places hidden text into the pixel data of a cover image. It does not make the image safe to share publicly and should not be used to conceal illegal or harmful content." },
+    { id: "q17", question: "What happens when Panic / Decoy Mode is used?", answer: "Panic / Decoy Mode attempts to clear active room state from the app view and switches to a calculator-style decoy. It is a local safety feature, not a guarantee that previously transmitted or copied content can be erased from every device." },
+    { id: "q18", question: "How do I report unsafe content?", answer: "Use an in-product Report action when available or contact support@phantomchat.space. For an immediate physical emergency, contact local emergency services instead of relying on Phantom Chat." },
+  ] },
+  { id: "legal", title: "Legal & Safety", description: "Privacy, terms, acceptable use, age safeguards, and security disclosures.", icon: Scale, items: [
+    { id: "q19", question: "What information does Phantom Chat process?", answer: "The service may process content and Device IDs you submit, local browser state, technical connection data, CAPTCHA results, abuse-prevention signals, and information needed to operate features. Read the Privacy Notice for the full explanation." },
+    { id: "q20", question: "Does Phantom Chat promise zero logs?", answer: "No. We do not make a blanket zero-log promise. Ephemeral rooms reduce intended retention, but hosting, storage, CAPTCHA, security, and other providers may process technical records, and participants can save copies." },
+    { id: "q21", question: "What are the age requirements?", answer: "You must meet the minimum age required where you live. The terminal provides separate 18+ and under-18 protected experiences; under-18 users cannot access the Global Lobby." },
+    { id: "q22", question: "Where can I read the legal policies?", answer: "Use /privacy, /terms, /acceptable-use, /safety, /security, /cookies, and /accessibility. These pages explain the current public service and may be updated as the product changes." },
+    { id: "q23", question: "How do I report a security issue or request help?", answer: "Contact support@phantomchat.space. For security reports, include reproduction steps and the affected route without accessing another person's content or performing destructive testing." },
+    { id: "q24", question: "Who is responsible for content shared in a room?", answer: "The person who shares content is responsible for having the rights and permissions needed to share it and for complying with applicable law. Other participants may be able to copy it." },
+  ] },
 ];

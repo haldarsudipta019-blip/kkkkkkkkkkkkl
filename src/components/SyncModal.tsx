@@ -600,7 +600,7 @@ export function SyncModal({
                 <span>SYNC BROWSER</span>
               </h2>
               <p className="text-[11px] font-mono text-cyan-400 font-semibold tracking-wide flex items-center gap-1.5">
-                <span>6-DIGIT MANUAL OVERRIDE & SYNC</span>
+                <span>6-DIGIT DEVICE PAIRING & SYNC</span>
               </p>
             </div>
           </div>
@@ -623,8 +623,7 @@ export function SyncModal({
             <div className="space-y-1">
               <span className="font-bold text-cyan-200">Mobile Auto-Sync Active</span>
               <p className="text-[11px] text-slate-300 font-sans leading-relaxed">
-                Fixed hardware parameters generate the exact same Device ID (<span className="text-cyan-300 font-mono font-bold">{deviceId}</span>)
-                automatically across standard browsers on this phone. Use 6-digit Sync Browser below as a secondary manual override to link an isolated session or transfer identity between devices.
+                Your Device ID (<span className="text-cyan-300 font-mono font-bold">{deviceId}</span>) is a pseudonymous app identity, not GPS, advertising, or movement tracking. Sync Browser lets you copy that identity between browsers or devices when you choose.
               </p>
             </div>
           </div>
@@ -679,8 +678,7 @@ export function SyncModal({
         {mode === "host" && (
           <div className="space-y-4">
             <p className="text-xs text-slate-300 font-sans leading-relaxed">
-              Share this one-time 6-digit code with your other browser or device. Entering
-              it will manually link and synchronize your Device ID.
+              This short-lived one-time code is a pairing secret. Share it only with your own browser or the person you intend to pair. It transfers your Phantom Chat Device ID; it does not access your phone, files, GPS, camera, or other apps.
             </p>
 
             {/* Prominent Code Card */}
@@ -794,8 +792,7 @@ export function SyncModal({
               </div>
             ) : (
               <p className="text-xs text-slate-300 font-sans leading-relaxed">
-                Enter the 6-digit sync code displayed on your primary browser to
-                adopt its Device ID as a manual override or cross-device transfer.
+                Enter the 6-digit pairing code shown on your primary browser to link this browser to the same Phantom Chat Device ID. The code is for identity synchronization, not user tracking.
               </p>
             )}
 
@@ -936,9 +933,9 @@ export function SyncModal({
         <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-400">
           <div className="flex items-center gap-1.5">
             <Shield className="w-3 h-3 text-cyan-400" />
-            <span>Zero-Knowledge Browser Sync</span>
+            <span>Local Device Identity Sync</span>
           </div>
-          <span>Auto-Destruct 5m</span>
+          <span>Pairing code expires automatically</span>
         </div>
       </div>
     </div>

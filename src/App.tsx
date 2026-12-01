@@ -63,6 +63,7 @@ import { ParticleBackground } from "./components/ParticleBackground";
 import WorldChat from "./components/WorldChat";
 import FaqPage from "./components/FaqPage";
 import { TrustPage } from "./pages/TrustPage";
+import LegalPage, { type LegalPageKind } from "./pages/LegalPage";
 
 const isTrustRoute = (loc?: Location) => {
   if (typeof window === "undefined") return false;
@@ -74,6 +75,11 @@ const isTrustRoute = (loc?: Location) => {
   const isPath = pathname === "/trust" || pathname.startsWith("/trust/");
   return isSubdomain || isPath;
 };
+
+const LEGAL_PATHS: LegalPageKind[] = ["privacy", "terms", "acceptable-use", "safety", "security", "cookies", "accessibility"];
+const isLegalPath = (pathname: string) => LEGAL_PATHS.some((kind) => pathname.toLowerCase() === `/${kind}`);
+const legalPathToRoute = (pathname: string) => pathname.toLowerCase().slice(1) as LegalPageKind;
+
 import { LandingPage } from "./components/LandingPage";
 import { SwipeableMessage } from "./components/SwipeableMessage";
 import EntryAnimation from "./components/EntryAnimation";
@@ -269,7 +275,7 @@ export default function App() {
   const contentRevealed = introRevealed || !showIntro;
 
   // Navigation / Routing
-  const [route, setRoute] = useState<"landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust">(() => {
+  const [route, setRoute] = useState<"landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | LegalPageKind>(() => {
     try {
       if (typeof window !== "undefined" && window.location) {
         if (window.location.pathname === "/v8x-99a2-tr" || window.location.hash === "#v8x-99a2-tr") return "v8x-99a2-tr";
@@ -290,6 +296,7 @@ export default function App() {
         }
         if (isTrustRoute(window.location)) return "trust";
         if (window.location.pathname.toLowerCase() === "/faq") return "faq";
+        if (isLegalPath(window.location.pathname)) return legalPathToRoute(window.location.pathname);
         if (window.location.pathname === "/premium" || window.location.pathname === "/clearance") {
           window.history.replaceState({}, "", "/terminal");
           return "gate";
@@ -376,23 +383,28 @@ export default function App() {
   // Dynamic GEO & SEO Title & Description Updater per Route
   useEffect(() => {
     let title = "Phantom Chat // Identity-Less Ephemeral Messaging Terminal";
-    let desc = "Phantom Chat is a free anonymous ephemeral messaging terminal. No accounts, no phone numbers, no email, and zero logs. Rooms self-destruct automatically.";
+    let desc = "Phantom Chat is a free account-free ephemeral messaging terminal. No accounts, no phone numbers, and no advertising profile required. Rooms are ephemeral and may be closed by hosts or safety controls.";
 
     if (route === "landing") {
       title = "Phantom Chat // Identity-Less Ephemeral Messaging Terminal";
-      desc = "Phantom Chat is a free anonymous ephemeral messaging terminal. No accounts, no phone numbers, no email, and zero logs. Rooms self-destruct automatically.";
+      desc = "Phantom Chat is a free account-free ephemeral messaging terminal. No accounts, no phone numbers, and no advertising profile required. Rooms are ephemeral and may be closed by hosts or safety controls.";
     } else if (route === "gate" || route === "chat") {
       title = "Secure Terminal Room // Phantom Chat";
-      desc = "Create or join encrypted temporary chat rooms with zero logs, auto-destruct timers, and complete anonymity on Phantom Chat.";
+      desc = "Create or join encrypted temporary chat rooms with browser-side cryptography, ephemeral room design, and no account requirement on Phantom Chat.";
     } else if (route === "globallobby" || (route as any) === "world-chat") {
       title = "Global Lobby // Phantom Chat";
       desc = "Join the live public Global Lobby on Phantom Chat. Ephemeral real-time messaging with self-destructing text.";
     } else if (route === "faq") {
       title = "Frequently Asked Questions // Phantom Chat";
-      desc = "Learn how Phantom Chat provides zero-log ephemeral messaging, self-destructing rooms, and complete anonymity without accounts.";
+      desc = "Learn how Phantom Chat provides free ephemeral messaging, Device ID pairing, safety controls, and privacy information without accounts.";
+    } else if (LEGAL_PATHS.includes(route as LegalPageKind)) {
+      const legalKind = route as LegalPageKind;
+      const legalTitles: Record<LegalPageKind, string> = { privacy: "Privacy Notice", terms: "Terms of Service", "acceptable-use": "Acceptable Use Policy", safety: "Safety & Child Protection", security: "Security Overview", cookies: "Cookies & Local Storage", accessibility: "Accessibility Statement" };
+      title = `${legalTitles[legalKind]} // Phantom Chat`;
+      desc = `${legalTitles[legalKind]} for Phantom Chat, the free ephemeral messaging service.`;
     } else if (route === "trust") {
       title = "Protocol & Security Transparency // Phantom Chat";
-      desc = "Fully ephemeral architecture with zero hard-disk logs, client-side cryptography, and verified open source code.";
+      desc = "Ephemeral room architecture, browser-side cryptography, safety controls, and public security information.";
     } else if (route === "v8x-99a2-tr") {
       title = "Operator Console // Phantom Chat";
       desc = "Direct system administration and live telemetry matrix.";
@@ -2281,6 +2293,8 @@ export default function App() {
         setRoute("trust");
       } else if (window.location.pathname.toLowerCase() === "/faq") {
         setRoute("faq");
+      } else if (isLegalPath(window.location.pathname)) {
+        setRoute(legalPathToRoute(window.location.pathname));
       } else if (window.location.pathname === "/premium" || window.location.pathname === "/clearance") {
         window.history.replaceState({}, "", "/terminal");
         setRoute("gate");
@@ -3035,7 +3049,7 @@ export default function App() {
 
   // Route URL paths cleanly (keeping room #secretKey purely in window.location.hash)
   const navigateTo = (
-    newRoute: "landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust",
+    newRoute: "landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | LegalPageKind,
     optRoomCode?: string,
     optSecretKey?: string
   ) => {
@@ -3056,6 +3070,8 @@ export default function App() {
       window.history.pushState({}, "", "/friends");
     } else if (targetRoute === "globallobby") {
       window.history.pushState({}, "", "/globallobby");
+    } else if (LEGAL_PATHS.includes(targetRoute as LegalPageKind)) {
+      window.history.pushState({}, "", `/${targetRoute}`);
     } else if (targetRoute === "faq") {
       window.history.pushState({}, "", "/faq");
     } else if (targetRoute === "trust") {
@@ -4575,6 +4591,16 @@ export default function App() {
             </div>
           )}
 
+          {LEGAL_PATHS.includes(route as LegalPageKind) && (
+            <div className="flex-grow flex flex-col h-full bg-transparent overflow-y-auto p-3 h-[calc(100dvh-20px)]">
+              <LegalPage
+                kind={route as LegalPageKind}
+                onBack={() => navigateTo(activeRoom ? "chat" : "gate")}
+                onNavigate={(kind) => navigateTo(kind)}
+              />
+            </div>
+          )}
+
           {route === "ideas" && (
             <div className="flex-grow flex flex-col bg-transparent p-3">
               <IdeasBoard 
@@ -4713,6 +4739,12 @@ export default function App() {
               Trust
             </button>
           </nav>
+
+          <div className="hidden xl:flex items-center gap-1 ml-2 pl-2 border-l border-slate-800">
+            <button onClick={() => navigateTo("privacy")} className="px-2 py-1.5 text-[10px] text-slate-500 hover:text-cyan-300 transition-colors cursor-pointer">Privacy</button>
+            <button onClick={() => navigateTo("terms")} className="px-2 py-1.5 text-[10px] text-slate-500 hover:text-cyan-300 transition-colors cursor-pointer">Terms</button>
+            <button onClick={() => navigateTo("safety")} className="px-2 py-1.5 text-[10px] text-slate-500 hover:text-cyan-300 transition-colors cursor-pointer">Safety</button>
+          </div>
 
           {/* Right Status & DNA */}
           <div className="flex items-center gap-3">
@@ -5003,6 +5035,16 @@ export default function App() {
                     navigateTo("gate");
                   }
                 }}
+              />
+            </div>
+          )}
+
+          {LEGAL_PATHS.includes(route as LegalPageKind) && (
+            <div className="flex-grow flex flex-col h-full bg-transparent overflow-y-auto p-3">
+              <LegalPage
+                kind={route as LegalPageKind}
+                onBack={() => navigateTo(activeRoom ? "chat" : "gate")}
+                onNavigate={(kind) => navigateTo(kind)}
               />
             </div>
           )}

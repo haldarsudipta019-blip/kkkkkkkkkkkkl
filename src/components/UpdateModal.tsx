@@ -83,7 +83,7 @@ export function UpdateModal({
               <span>Data & Identity Preserved</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-normal">
-              Your saved Device ID, Pro access, paired devices, and local preferences remain intact. No browser storage or keys are erased.
+              Your saved Device ID, paired devices, and local preferences remain intact. No browser storage or keys are erased.
             </p>
           </div>
 

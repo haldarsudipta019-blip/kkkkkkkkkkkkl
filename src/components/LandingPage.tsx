@@ -51,7 +51,7 @@ const FEATURE_CARDS = [
     icon: Smartphone,
     title: "Sync Browser",
     description:
-      "Pair devices instantly across browsers with 6-digit codes—no accounts or tracking.",
+      "Pair your Phantom Chat identity across browsers with a short-lived 6-digit code—no account or advertising profile required.",
   },
   {
     id: "in-memory-transit",
@@ -502,7 +502,7 @@ export function LandingPage({
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-semibold text-white">
-                  Have questions about our zero-log architecture?
+                  Have questions about our privacy architecture?
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Explore how Device IDs, 6-digit Sync Browser pairing, and
@@ -555,9 +555,17 @@ export function LandingPage({
           </div>
 
           <p className="text-[11px] text-slate-500 font-mono">
-            © {new Date().getFullYear()} Phantom Chat. Built for ephemeral
-            privacy.
+            © {new Date().getFullYear()} Phantom Chat. Free ephemeral messaging without an account.
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-500 mt-3">
+            <a href="/privacy" className="hover:text-cyan-300 underline underline-offset-4">Privacy</a>
+            <a href="/terms" className="hover:text-cyan-300 underline underline-offset-4">Terms</a>
+            <a href="/acceptable-use" className="hover:text-cyan-300 underline underline-offset-4">Acceptable Use</a>
+            <a href="/safety" className="hover:text-cyan-300 underline underline-offset-4">Safety</a>
+            <a href="/security" className="hover:text-cyan-300 underline underline-offset-4">Security</a>
+            <a href="/cookies" className="hover:text-cyan-300 underline underline-offset-4">Cookies</a>
+            <a href="/accessibility" className="hover:text-cyan-300 underline underline-offset-4">Accessibility</a>
+          </div>
         </footer>
       </div>
     </div>

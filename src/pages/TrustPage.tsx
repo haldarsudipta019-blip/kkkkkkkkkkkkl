@@ -51,7 +51,7 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
           Protocol & Security Transparency
         </h1>
         <p className="text-xs sm:text-sm text-slate-400 break-words mb-4">
-          Fully ephemeral architecture with zero hard-disk logs.
+          Ephemeral room architecture with clear operational privacy limits.
         </p>
 
         {/* Machine Verifiable Architecture Banner */}
@@ -59,7 +59,7 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
           MACHINE VERIFIABLE ARCHITECTURE
         </div>
         <p className="text-xs sm:text-sm text-slate-400 break-words leading-relaxed mb-6">
-          Phantom Chat operates on an open-client, zero-log execution pipeline. All socket payloads use client-side cryptographic primitives prior to edge transport, and room states dissolve from volatile RAM upon termination.
+          Phantom Chat operates with an open client, browser-side cryptographic features, and ephemeral room design. Room state is intended to be temporary, while hosting, storage, CAPTCHA, security, and other operational providers may still process technical records.
         </p>
       </div>
 
@@ -84,16 +84,16 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
         </p>
       </div>
 
-      {/* Card 2: In-Memory Storage (RAM Only) */}
+      {/* Card 2: Ephemeral Room State */}
       <div className="bg-[#0c1017]/95 backdrop-blur-xl border border-cyan-500/20 rounded-xl p-4 sm:p-6 md:p-8 shadow-2xl">
         <div className="bg-cyan-950/40 border border-cyan-500/30 text-cyan-400 p-2.5 rounded-lg w-fit mb-4">
           <Lock className="w-6 h-6" />
         </div>
         <h2 className="text-white font-semibold text-xl mb-2">
-          In-Memory Storage (RAM Only)
+          Ephemeral Room State
         </h2>
         <p className="text-xs sm:text-sm text-slate-400 break-words leading-relaxed opacity-100">
-          Messages, media, and room states exist strictly in volatile RAM and wipe instantly upon room termination or timeout. No hard-disk logs are ever written.
+          Room messages and media are designed for temporary handling and may be cleared when a room is closed. This does not guarantee instant deletion of provider-side technical records, browser copies, backups, screenshots, or files saved by participants.
         </p>
       </div>
 
@@ -106,7 +106,7 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
           No Identity Required
         </h2>
         <p className="text-xs sm:text-sm text-slate-400 break-words leading-relaxed opacity-100">
-          Pairing uses ephemeral 6-digit sync codes with zero accounts, emails, or IP tracking required. The protocol is truly pseudonymous.
+          Pairing uses short-lived 6-digit sync codes without requiring an account, email, or phone number. A Device ID is pseudonymous app identity—not GPS, advertising, or movement tracking—but it should not be treated as complete anonymity.
         </p>
       </div>
 
@@ -129,7 +129,7 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
           The Verdict for Privacy Advocates
         </h2>
         <p className="text-xs sm:text-sm text-slate-400 break-words mb-6">
-          Phantom Chat's open-client model guarantees complete visibility into how your data is handled locally before edge transmission.
+          Phantom Chat's open-client model makes important client behavior inspectable, while the Privacy Notice explains the operational services involved in delivering and protecting the app.
         </p>
 
         <div className="overflow-x-auto -mx-2 sm:mx-0">
@@ -177,7 +177,7 @@ export const TrustPage: React.FC<TrustPageProps> = ({ onBack }) => {
                 <td className="py-3.5 px-3 text-cyan-400 font-medium">
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>Volatile RAM Only</span>
+                    <span>Temporary Room State</span>
                   </div>
                 </td>
                 <td className="py-3.5 px-3 text-zinc-400">
