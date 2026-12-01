@@ -44,12 +44,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     const now = Date.now();
     const roomCreatedAt = Number(roomConfig.roomCreatedAt || roomConfig.createdAt || now);
-    const duration = Number(roomConfig.timerDuration || roomConfig.duration || roomConfig.timerSeconds || 120);
-    const roomEndsAt = Number(roomConfig.roomEndsAt || (roomCreatedAt + duration * 1000));
-    const remainingMs = Math.max(0, roomEndsAt - now);
-    const remainingSeconds = Math.ceil(remainingMs / 1000);
+    const duration = Number(roomConfig.timerDuration ?? roomConfig.duration ?? roomConfig.timerSeconds ?? 120);
+    const roomEndsAt = duration > 0 ? Number(roomConfig.roomEndsAt || (roomCreatedAt + duration * 1000)) : 0;
+    const expiresAt = duration > 0 ? roomEndsAt : Number(roomConfig.expiresAt || (roomCreatedAt + 10 * 60 * 1000));
+    const remainingMs = duration > 0 ? Math.max(0, roomEndsAt - now) : 0;
+    const remainingSeconds = duration > 0 ? Math.ceil(remainingMs / 1000) : -1;
 
-    if (remainingSeconds <= 0) {
+    if (now >= expiresAt || (duration > 0 && remainingSeconds <= 0)) {
       return new Response(JSON.stringify({
         error: "Room has expired or closed.",
         hasExpired: true,
@@ -90,7 +91,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       serverTime: now,
       remainingMs,
       remainingSeconds,
-      hasExpired: remainingSeconds <= 0,
+      hasExpired: duration > 0 && remainingSeconds <= 0,
+      isUnlimited: duration === 0,
       status: roomConfig.status || "ACTIVE",
       room: roomConfig,
       success: true

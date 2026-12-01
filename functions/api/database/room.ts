@@ -20,7 +20,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const { roomCode, creatorDna, timerSeconds, roomType } = body;
     const turnstileToken = body["cf-turnstile-response"] || body.turnstileToken || body.token;
 
-    if (!roomCode || !creatorDna || !timerSeconds) {
+    if (!roomCode || !creatorDna || timerSeconds === undefined || timerSeconds === null) {
       return new Response(JSON.stringify({ error: "Missing required room fields." }), {
         status: 400,
         headers: corsHeaders
@@ -75,10 +75,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     const isProCreator = true;
-    const capSeconds = 21600;
-    const finalTimer = Math.min(Math.max(Number(timerSeconds) || 120, 5), capSeconds);
+    const requestedTimer = Number(timerSeconds);
+    const finalTimer = Number.isFinite(requestedTimer) && requestedTimer >= 0 ? requestedTimer : 120;
     const createdAt = Date.now();
-    const roomEndsAt = createdAt + finalTimer * 1000;
+    const roomEndsAt = finalTimer > 0 ? createdAt + finalTimer * 1000 : 0;
+    const expiresAt = finalTimer > 0 ? roomEndsAt : createdAt + 10 * 60 * 1000;
     const serverTime = Date.now();
     const effectiveRoomType = roomType === "group" ? "group" : "private";
     const maxPeers = effectiveRoomType === "group" ? 999999 : 2;
@@ -96,6 +97,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       createdAt,
       roomCreatedAt: createdAt,
       roomEndsAt,
+      expiresAt,
+      lastActivityAt: createdAt,
+      lastPresenceAt: createdAt,
+      emptySince: createdAt,
+      connectedParticipants: [],
+      isUnlimited: finalTimer === 0,
       serverTime,
       status: "ACTIVE",
       appVersion: "v2.4.0-prod-space",
@@ -104,7 +111,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     if (env.ROOM_KV) {
       await env.ROOM_KV.put(`room:${roomCode}`, JSON.stringify(roomConfig), {
-        expirationTtl: finalTimer
+        expirationTtl: Math.max(60, Math.ceil((expiresAt - Date.now()) / 1000))
       });
     }
 

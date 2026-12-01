@@ -176,6 +176,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       cleanText = sanitized.sanitizedText;
     }
 
+    if (String(body.type || "text").toLowerCase() === "image" && env.ROOM_KV) {
+      const senderKey = String(body.senderDna).trim().toUpperCase();
+      const throttleKey = `image_rate:${roomCode}:${senderKey}`;
+      const alreadySending = await env.ROOM_KV.get(throttleKey);
+      if (alreadySending) {
+        return new Response(JSON.stringify({
+          error: "Image rate limit: send no more than one image every 5 seconds.",
+          retryAfterMs: 5000,
+        }), { status: 429, headers: corsHeaders });
+      }
+      await env.ROOM_KV.put(throttleKey, "1", { expirationTtl: 5 });
+    }
+
     // NullState messages are opaque to the API. Preserve the packet fields
     // exactly so the recipient can decrypt locally. Do not derive the
     // response from only the legacy display fields (text/mediaUrl/fileUrl),
