@@ -389,6 +389,7 @@ export function InnerRoomView({
 
   // Format countdown
   const formatCountdown = (seconds: number) => {
+    if (seconds < 0) return "∞";
     if (seconds <= 0) return "0:00";
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -398,14 +399,15 @@ export function InnerRoomView({
     return `${secs}s`;
   };
 
-  const totalTimerSeconds = activeRoom.timerSeconds || 120;
-  const remainingSecs = Math.max(0, activeRoom.remainingSeconds ?? totalTimerSeconds);
-  const progressPercent = Math.max(0, Math.min(100, (remainingSecs / totalTimerSeconds) * 100));
+  const isUnlimited = Boolean(activeRoom.isUnlimited || activeRoom.timerSeconds === 0);
+  const totalTimerSeconds = activeRoom.timerSeconds ?? 120;
+  const remainingSecs = isUnlimited ? -1 : Math.max(0, activeRoom.remainingSeconds ?? totalTimerSeconds);
+  const progressPercent = isUnlimited ? 100 : Math.max(0, Math.min(100, (remainingSecs / Math.max(1, totalTimerSeconds)) * 100));
   const circleRadius = 18;
   const circleCircumference = 2 * Math.PI * circleRadius;
   const strokeOffset = circleCircumference - (progressPercent / 100) * circleCircumference;
 
-  const isNearDecay = remainingSecs <= 10 && remainingSecs > 0;
+  const isNearDecay = !isUnlimited && remainingSecs <= 10 && remainingSecs > 0;
 
   const maxMediaLimit = "UNLIMITED";
 

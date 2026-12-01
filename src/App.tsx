@@ -1778,7 +1778,7 @@ export default function App() {
         } else {
           const data: any = await res.json();
           const roomData: RoomConfig = data.room || data;
-          if (roomData.hasExpired || (roomData.remainingSeconds !== undefined && roomData.remainingSeconds <= 0)) {
+          if (roomData.hasExpired || (!roomData.isUnlimited && roomData.remainingSeconds !== undefined && roomData.remainingSeconds === 0)) {
             setLinkRoomExpired(true);
             setLinkRoomFull(false);
             setRoute("gate");
@@ -2249,6 +2249,7 @@ export default function App() {
   const [isScrolledToBottom, setIsScrolledToBottom] = useState(true);
   const isAtBottomRef = useRef(true);
   const lastMessageCountRef = useRef(0);
+  const lastImageSentAtRef = useRef(0);
 
   const handleChatScroll = () => {
     const activeContainer = window.innerWidth < 1024 ? mobileChatContainerRef.current : desktopChatContainerRef.current;
@@ -2427,13 +2428,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [myDna]);
 
-  // Constrain room timer to maximum 6 hours (21600s) for all users
-  useEffect(() => {
-    const maxAllowed = 21600;
-    if (timerSeconds > maxAllowed) {
-      setTimerSeconds(maxAllowed);
-    }
-  }, [timerSeconds]);
+  // Room timers support zero as the explicit unlimited option.
 
   // Synchronously verify admin session status on route focus or mount to prevent client-side bypass
   useEffect(() => {
@@ -2608,7 +2603,7 @@ export default function App() {
 
     if (activeRoom && route === "chat") {
       const initialCreatedAt = Number(activeRoom.roomCreatedAt || activeRoom.createdAt || Date.now());
-      const initialDuration = Number(activeRoom.timerDuration || activeRoom.duration || activeRoom.timerSeconds || FREE_TIER_ROOM_TIMER_SECONDS);
+      const initialDuration = Number(activeRoom.timerDuration ?? activeRoom.duration ?? activeRoom.timerSeconds ?? FREE_TIER_ROOM_TIMER_SECONDS);
       roomCreatedAtRef.current = initialCreatedAt;
       roomDurationRef.current = initialDuration;
       const cleanMyDna = normalizeDeviceId(myDna);
@@ -2657,8 +2652,8 @@ export default function App() {
         if (config.createdAt || config.roomCreatedAt) {
           roomCreatedAtRef.current = Number(config.roomCreatedAt || config.createdAt);
         }
-        const configDuration = Number(config.timerDuration || config.duration || config.timerSeconds);
-        if (configDuration) {
+        const configDuration = Number(config.timerDuration ?? config.duration ?? config.timerSeconds);
+        if (Number.isFinite(configDuration) && configDuration >= 0) {
           roomDurationRef.current = configDuration;
         }
 
@@ -2675,12 +2670,12 @@ export default function App() {
 
       interval = setInterval(() => {
         const baseCreatedAt = roomCreatedAtRef.current || initialCreatedAt;
-        const totalDurationSecs = roomDurationRef.current || initialDuration;
-        const totalDurationMs = totalDurationSecs * 1000;
+        const totalDurationSecs = roomDurationRef.current ?? initialDuration;
         const now = Date.now();
-        // Strict countdown calculation globally synchronized from room.createdAt:
-        const remainingSeconds = Math.max(0, Math.floor((baseCreatedAt + totalDurationMs - now) / 1000));
-        const remainingMs = remainingSeconds * 1000;
+        // Zero is unlimited; a negative remaining value is the client sentinel for that state.
+        const isUnlimited = totalDurationSecs === 0;
+        const remainingSeconds = isUnlimited ? -1 : Math.max(0, Math.floor((baseCreatedAt + totalDurationSecs * 1000 - now) / 1000));
+        const remainingMs = isUnlimited ? 0 : remainingSeconds * 1000;
 
         setActiveRoom((prev) => {
           if (!prev) return null;
@@ -2697,7 +2692,7 @@ export default function App() {
           };
         });
 
-        if (remainingSeconds <= 0 && !dissolveActive) {
+        if (remainingSeconds === 0 && !dissolveActive) {
           triggerDissolveSelfDestruct();
         }
       }, 500);
@@ -2712,8 +2707,8 @@ export default function App() {
             if (serverCreatedAt) {
               roomCreatedAtRef.current = Number(serverCreatedAt);
             }
-            const duration = Number(r.timerDuration || r.duration || r.timerSeconds || roomDurationRef.current);
-            if (duration) {
+            const duration = Number(r.timerDuration ?? r.duration ?? r.timerSeconds ?? roomDurationRef.current);
+            if (Number.isFinite(duration) && duration >= 0) {
               roomDurationRef.current = duration;
             }
             // Keep participants in sync so P2P file transfer knows the other person has joined
@@ -3246,9 +3241,8 @@ export default function App() {
     // Save nickname Locally
     safeStorage.setItem("phantom_nickname", nickname);
 
-    // Extended timers (up to 6 hours) and group rooms unlocked for all users
-    const capSeconds = 21600;
-    const finalTimer = Math.min(timerSeconds, capSeconds);
+    // Zero is the explicit unlimited room option; the server still cleans up empty rooms.
+    const finalTimer = Math.max(0, Number(timerSeconds) || 0);
     const maxPeers = roomType === "group" ? 999999 : 2;
 
     // Prevent duplicate room creation requests
@@ -3299,11 +3293,12 @@ export default function App() {
         const clientNow = Date.now();
         const clockOffset = serverTime - clientNow;
         const roomCreatedAt = Number(data.room?.roomCreatedAt || data.room?.createdAt || clientNow);
-        const duration = Number(data.room?.timerDuration || data.room?.duration || data.room?.timerSeconds || finalTimer);
-        const roomEndsAt = Number(data.room?.roomEndsAt || (roomCreatedAt + duration * 1000));
+        const duration = Number(data.room?.timerDuration ?? data.room?.duration ?? data.room?.timerSeconds ?? finalTimer);
+        const isUnlimited = duration === 0 || Boolean(data.room?.isUnlimited);
+        const roomEndsAt = isUnlimited ? 0 : Number(data.room?.roomEndsAt || (roomCreatedAt + duration * 1000));
         const correctedNow = clientNow + clockOffset;
-        const remainingMs = Math.max(0, roomEndsAt - correctedNow);
-        const remainingSeconds = Math.ceil(remainingMs / 1000);
+        const remainingMs = isUnlimited ? 0 : Math.max(0, roomEndsAt - correctedNow);
+        const remainingSeconds = isUnlimited ? -1 : Math.ceil(remainingMs / 1000);
 
         // Write room configuration to Firebase Realtime Database (NO secretKey sent)
         setRoomConfigInRtdb(generatedCode, {
@@ -3372,6 +3367,7 @@ export default function App() {
           remainingMs,
           remainingSeconds,
           hasExpired: false,
+          isUnlimited,
           roomType: roomType,
           clearance,
           pool: clearance === "under_18_protected" ? "under_18" : "adult",
@@ -3465,7 +3461,7 @@ export default function App() {
 
       const data: any = await res.json();
       const roomData: RoomConfig = data.room || data;
-      if (roomData.hasExpired || (roomData.remainingSeconds !== undefined && roomData.remainingSeconds <= 0)) {
+      if (roomData.hasExpired || (!roomData.isUnlimited && roomData.remainingSeconds !== undefined && roomData.remainingSeconds === 0)) {
         setCaptchaError("Target terminal has dissolved completely.");
         resetTurnstile();
         return;
@@ -3475,13 +3471,14 @@ export default function App() {
       const clientNow = Date.now();
       const clockOffset = serverTime - clientNow;
       const roomCreatedAt = Number(roomData.roomCreatedAt || roomData.createdAt || clientNow);
-      const duration = Number(roomData.timerDuration || roomData.duration || roomData.timerSeconds || FREE_TIER_ROOM_TIMER_SECONDS);
-      const roomEndsAt = Number(roomData.roomEndsAt || (roomCreatedAt + duration * 1000));
+      const duration = Number(roomData.timerDuration ?? roomData.duration ?? roomData.timerSeconds ?? FREE_TIER_ROOM_TIMER_SECONDS);
+      const isUnlimited = duration === 0 || Boolean(roomData.isUnlimited);
+      const roomEndsAt = isUnlimited ? 0 : Number(roomData.roomEndsAt || (roomCreatedAt + duration * 1000));
       const correctedNow = clientNow + clockOffset;
-      const remainingMs = Math.max(0, roomEndsAt - correctedNow);
-      const remainingSeconds = Math.ceil(remainingMs / 1000);
+      const remainingMs = isUnlimited ? 0 : Math.max(0, roomEndsAt - correctedNow);
+      const remainingSeconds = isUnlimited ? -1 : Math.ceil(remainingMs / 1000);
 
-      if (remainingSeconds <= 0) {
+      if (!isUnlimited && remainingSeconds <= 0) {
         setCaptchaError("Target terminal has dissolved completely.");
         resetTurnstile();
         return;
@@ -3539,7 +3536,8 @@ export default function App() {
         clockOffset,
         remainingMs,
         remainingSeconds,
-        hasExpired: remainingSeconds <= 0,
+        hasExpired: !isUnlimited && remainingSeconds <= 0,
+        isUnlimited,
         status: roomData.status || "ACTIVE",
         appVersion: roomData.appVersion || "v2.4.0-prod-space",
         firebaseProjectId: roomData.firebaseProjectId || "ai-studio-174ad183-7451-4ab5-9a6e-3cfe844bbc0a"
@@ -3579,11 +3577,12 @@ export default function App() {
         const clientNow = Date.now();
         const clockOffset = serverTime - clientNow;
         const roomCreatedAt = Number(roomData.roomCreatedAt || roomData.createdAt || clientNow);
-        const duration = Number(roomData.timerDuration || roomData.duration || roomData.timerSeconds || FREE_TIER_ROOM_TIMER_SECONDS);
-        const roomEndsAt = Number(roomData.roomEndsAt || (roomCreatedAt + duration * 1000));
+        const duration = Number(roomData.timerDuration ?? roomData.duration ?? roomData.timerSeconds ?? FREE_TIER_ROOM_TIMER_SECONDS);
+        const isUnlimited = duration === 0 || Boolean(roomData.isUnlimited);
+        const roomEndsAt = isUnlimited ? 0 : Number(roomData.roomEndsAt || (roomCreatedAt + duration * 1000));
         const correctedNow = clientNow + clockOffset;
-        const remainingMs = Math.max(0, roomEndsAt - correctedNow);
-        const remainingSeconds = Math.ceil(remainingMs / 1000);
+        const remainingMs = isUnlimited ? 0 : Math.max(0, roomEndsAt - correctedNow);
+        const remainingSeconds = isUnlimited ? -1 : Math.ceil(remainingMs / 1000);
 
         const targetCode = roomData.roomCode || cleanCode;
         const gateResult = await registerParticipantAndCheckLockInRtdb(targetCode, myDna, {
@@ -3645,7 +3644,8 @@ export default function App() {
           clockOffset,
           remainingMs,
           remainingSeconds,
-          hasExpired: remainingSeconds <= 0,
+          hasExpired: !isUnlimited && remainingSeconds <= 0,
+          isUnlimited,
           status: roomData.status || "ACTIVE",
           appVersion: roomData.appVersion || "v2.4.0-prod-space",
           firebaseProjectId: roomData.firebaseProjectId || "ai-studio-174ad183-7451-4ab5-9a6e-3cfe844bbc0a",
@@ -3670,11 +3670,24 @@ export default function App() {
     messageType: "image" | "audio",
     rawFile?: File
   ) => {
-    // Recheck daily quota limit validation before uploading
-    const quota = checkMediaUploadQuota(isPro, isVip);
-    if (!quota.allowed) {
-      alert(quota.message || "Daily free media limit reached (2/2)");
-      return;
+    if (messageType === "image") {
+      const now = Date.now();
+      const elapsed = now - lastImageSentAtRef.current;
+      if (elapsed < 5000) {
+        const waitSeconds = Math.ceil((5000 - elapsed) / 1000);
+        alert(`Please wait ${waitSeconds}s before sending another image.`);
+        return;
+      }
+      lastImageSentAtRef.current = now;
+    }
+
+    // Images use the five-second interval above instead of the legacy daily quota.
+    if (messageType !== "image") {
+      const quota = checkMediaUploadQuota(isPro, isVip);
+      if (!quota.allowed) {
+        alert(quota.message || "Media upload limit reached");
+        return;
+      }
     }
 
     if (messageType === "image") {
@@ -3722,7 +3735,7 @@ export default function App() {
       const uploadRes = await fetch("/api/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ base64: base64Data, extension, creatorDna: myDna })
+        body: JSON.stringify({ base64: base64Data, extension, creatorDna: myDna, messageType })
       });
 
       if (!uploadRes.ok) {
@@ -3745,12 +3758,6 @@ export default function App() {
 
   // Trigger input photo upload via Firebase Storage + Canvas compression helper
   const handlePhotoUploadPress = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const quota = checkMediaUploadQuota(isPro, isVip);
-    if (!quota.allowed) {
-      alert(quota.message || "Daily free media limit reached (2/2)");
-      if (e.target) e.target.value = "";
-      return;
-    }
     const files = e.target.files;
     if (files && files[0]) {
       const file = files[0];

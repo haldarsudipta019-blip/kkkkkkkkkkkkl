@@ -241,7 +241,7 @@ export async function setRoomConfigInRtdb(
   try {
     const cleanRoom = normalizeRoomCode(roomCode);
     const configRef = ref(db, `rooms/${cleanRoom}/config`);
-    const duration = Number(config.timerDuration || config.duration || config.timerSeconds || 120);
+    const duration = Number(config.timerDuration ?? config.duration ?? config.timerSeconds ?? 120);
     const createdAt = Number(config.createdAt || config.roomCreatedAt || Date.now());
     const activeParticipants = normalizeParticipantsList(config.activeParticipants, config.creatorDna);
     const maxPeers = Number(config.maxPeers) || (config.roomType === "group" ? 999999 : 2);
@@ -262,7 +262,7 @@ export async function setRoomConfigInRtdb(
       status: config.status || "ACTIVE",
       isLocked,
       activeParticipants,
-      roomEndsAt: createdAt + duration * 1000,
+      roomEndsAt: duration > 0 ? createdAt + duration * 1000 : 0,
       updatedAt: Date.now(),
     }));
   } catch (err) {
@@ -282,7 +282,7 @@ export async function getRoomConfigFromRtdb(
     const snap = await get(configRef);
     const val = snap.val();
     if (!val || typeof val !== "object") return null;
-    const duration = Number(val.timerDuration || val.duration || val.timerSeconds || 120);
+    const duration = Number(val.timerDuration ?? val.duration ?? val.timerSeconds ?? 120);
     const createdAt = Number(val.createdAt || val.roomCreatedAt || Date.now());
     const activeParticipants = normalizeParticipantsList(val.activeParticipants, val.creatorDna);
     return {
@@ -298,7 +298,7 @@ export async function getRoomConfigFromRtdb(
       status: val.status,
       isLocked: Boolean(val.isLocked ?? false),
       activeParticipants,
-      roomEndsAt: val.roomEndsAt || (createdAt + duration * 1000),
+      roomEndsAt: val.roomEndsAt ?? (duration > 0 ? createdAt + duration * 1000 : 0),
     };
   } catch (err) {
     console.warn("[RealtimeDB] getRoomConfigFromRtdb error:", err);
@@ -331,7 +331,7 @@ export function subscribeToRoomConfig(
         callback(null);
         return;
       }
-      const duration = Number(val.timerDuration || val.duration || val.timerSeconds || 120);
+      const duration = Number(val.timerDuration ?? val.duration ?? val.timerSeconds ?? 120);
       const createdAt = Number(val.createdAt || val.roomCreatedAt || Date.now());
       const activeParticipants = normalizeParticipantsList(val.activeParticipants, val.creatorDna);
       callback({
@@ -347,7 +347,7 @@ export function subscribeToRoomConfig(
         status: val.status,
         isLocked: Boolean(val.isLocked ?? false),
         activeParticipants,
-        roomEndsAt: val.roomEndsAt || (createdAt + duration * 1000),
+        roomEndsAt: val.roomEndsAt ?? (duration > 0 ? createdAt + duration * 1000 : 0),
       });
     },
     (err) => {
@@ -491,7 +491,7 @@ export async function registerParticipantAndCheckLockInRtdb(
     );
     const initialLocked = Boolean(fallbackMeta?.isLocked ?? false) || (isPrivate && initialParticipants.length >= 2);
     const createdAt = Number(fallbackMeta?.createdAt || fallbackMeta?.roomCreatedAt || Date.now());
-    const duration = Number(fallbackMeta?.timerDuration || fallbackMeta?.duration || fallbackMeta?.timerSeconds || 120);
+    const duration = Number(fallbackMeta?.timerDuration ?? fallbackMeta?.duration ?? fallbackMeta?.timerSeconds ?? 120);
 
     const nextConfig: RtdbRoomConfig = {
       createdAt,
@@ -506,7 +506,7 @@ export async function registerParticipantAndCheckLockInRtdb(
       status: fallbackMeta?.status || "ACTIVE",
       isLocked: initialLocked,
       activeParticipants: initialParticipants,
-      roomEndsAt: createdAt + duration * 1000,
+      roomEndsAt: duration > 0 ? createdAt + duration * 1000 : 0,
     };
     await setRoomConfigInRtdb(cleanRoom, nextConfig);
 
@@ -587,7 +587,7 @@ export function subscribeToAllRooms(
           return {
             roomCode,
             createdAt: Number(config.createdAt || Date.now()),
-            timerSeconds: Number(config.timerSeconds || 120),
+            timerSeconds: Number(config.timerSeconds ?? 120),
             creatorDna: config.creatorDna || "OPERATIVE",
             roomType: config.roomType || "private",
             messageCount: msgCount,
@@ -990,4 +990,3 @@ export function subscribeToAllProLicenses(
     } catch {}
   };
 }
-

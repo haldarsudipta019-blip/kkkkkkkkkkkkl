@@ -1,10 +1,10 @@
 /**
  * Global Platform Limits & Timer Configurations
- * Standard (free) tier rooms expire after 2 minutes (120 seconds).
- * Extended lifespans (1 hour, 6 hours) are reserved for VIP and Pro clearances.
+ * Room duration is selected per room. Zero is the explicit unlimited option;
+ * empty rooms are still destroyed after ten minutes by the server lifecycle sweep.
  */
 
-export const FREE_TIER_ROOM_TIMER_SECONDS = 120; // 2 minutes (120 seconds) for standard/free tier
+export const FREE_TIER_ROOM_TIMER_SECONDS = 120; // Legacy fallback for older room records
 export const VIP_TIER_ROOM_TIMER_SECONDS = 3600; // 1 hour (3600 seconds) for VIP tier
 export const PRO_TIER_ROOM_TIMER_SECONDS = 21600; // 6 hours (21600 seconds) for Pro tier
 

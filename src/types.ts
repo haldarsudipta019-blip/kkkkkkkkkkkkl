@@ -59,6 +59,7 @@ export interface RoomConfig {
   connectingAt?: number;
   roomCreatedAt?: number;
   roomEndsAt?: number;
+  isUnlimited?: boolean;
   duration?: number;
   serverTime?: number;
   clockOffset?: number;
@@ -106,4 +107,3 @@ export interface Clip {
   comments: ClipComment[];
   sharesCount: number;
 }
-

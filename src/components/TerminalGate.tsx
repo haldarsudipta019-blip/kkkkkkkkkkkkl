@@ -40,11 +40,11 @@ interface TerminalGateProps {
   roomAccessDeniedError?: string | null;
 }
 
-// Full timer steps unlocked for all users (up to 6 hours / 21600 seconds)
+// Zero is the explicit unlimited option. Empty rooms are still cleaned up server-side.
 const ROOM_TIMER_STEPS = [
   5, 15, 30, 45, 60, 120, 180, 240, 300,
   600, 900, 1200, 1800, 2400, 3000, 3600,
-  5400, 7200, 9000, 10800, 12600, 14400, 16200, 18000, 19800, 21600
+  5400, 7200, 9000, 10800, 12600, 14400, 16200, 18000, 19800, 21600, 0
 ];
 
 export function TerminalGate({
@@ -115,6 +115,7 @@ export function TerminalGate({
   };
   // Format timer display
   const formatTimerLabel = (seconds: number) => {
+    if (seconds === 0) return "Unlimited";
     if (seconds >= 3600) {
       const hours = Math.floor(seconds / 3600);
       const remainingMinutes = Math.round((seconds % 3600) / 60);
@@ -149,7 +150,8 @@ export function TerminalGate({
     { label: "30m", seconds: 1800 },
     { label: "1h", seconds: 3600 },
     { label: "3h", seconds: 10800 },
-    { label: "6h Max", seconds: 21600 },
+    { label: "6h", seconds: 21600 },
+    { label: "Unlimited", seconds: 0 },
   ];
 
   // Handle locked third-party entry block, expired, or full error states
@@ -503,11 +505,11 @@ export function TerminalGate({
           <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
             <span>Minimum: 5 seconds</span>
             <span className="text-cyan-300 font-semibold">
-              Max limit: 6 hours
+              Unlimited while occupied
             </span>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            When the timer hits 00:00, the room shuts down and all message references are purged automatically.
+            Timed rooms close at zero. Unlimited rooms stay available while occupied; any room with no connected participants is destroyed after 10 minutes.
           </p>
         </div>
 

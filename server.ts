@@ -173,7 +173,7 @@ async function startServer() {
       roomsCreatedCount: 0,
       totalMessagesSent: 0,
     },
-    rooms: {} as Record<string, { roomCode: string; creatorDna: string; timerSeconds: number; timerDuration?: number; duration?: number; roomType?: string; createdByPro?: boolean; maxPeers?: number; participants?: string[]; createdAt: number; roomCreatedAt?: number; roomEndsAt?: number; status?: string; connectingAt?: number; clearance?: string; pool?: string }>,
+    rooms: {} as Record<string, { roomCode: string; creatorDna: string; timerSeconds: number; timerDuration?: number; duration?: number; roomType?: string; createdByPro?: boolean; maxPeers?: number; participants?: string[]; connectedParticipants?: string[]; createdAt: number; roomCreatedAt?: number; roomEndsAt?: number; lastActivityAt?: number; lastPresenceAt?: number; emptySince?: number; status?: string; connectingAt?: number; clearance?: string; pool?: string }>,
     clips: [] as any[],
     uploads: {} as Record<string, number>,
     reports: {} as Record<string, any>,
@@ -985,11 +985,99 @@ async function startServer() {
   // SSE client connections (roomCode -> express response list)
   const sseClients = new Map<string, any[]>();
 
+  // Presence is deliberately separate from room.participants: a participant may
+  // reconnect later, but only active connections keep an empty-room grace window alive.
+  const roomPresence = new Map<string, Map<string, number>>();
+  const imageUploadLastAt = new Map<string, number>();
+  const ROOM_EMPTY_GRACE_MS = 10 * 60 * 1000;
+  const ROOM_PRESENCE_STALE_MS = 35 * 1000;
+  const IMAGE_UPLOAD_INTERVAL_MS = 5 * 1000;
+
+  function normalizeRoomDna(value: unknown): string {
+    return String(value || "").trim().toUpperCase();
+  }
+
+  function getRoomDuration(room: any): number {
+    const raw = room?.timerDuration ?? room?.timerSeconds ?? room?.duration;
+    const duration = Number(raw);
+    return Number.isFinite(duration) && duration >= 0 ? duration : 120;
+  }
+
+  function getRoomPresence(roomCode: string): Map<string, number> {
+    let presence = roomPresence.get(roomCode);
+    if (!presence) {
+      presence = new Map<string, number>();
+      roomPresence.set(roomCode, presence);
+    }
+    return presence;
+  }
+
+  function syncRoomPresence(roomCode: string) {
+    const room = state.rooms[roomCode];
+    if (!room) return;
+    const presence = getRoomPresence(roomCode);
+    const now = Date.now();
+    for (const [dna, timestamp] of presence.entries()) {
+      if (now - timestamp > ROOM_PRESENCE_STALE_MS) presence.delete(dna);
+    }
+    room.connectedParticipants = Array.from(presence.keys());
+    room.lastPresenceAt = room.connectedParticipants.length > 0 ? now : (room.lastPresenceAt || now);
+    if (room.connectedParticipants.length > 0) {
+      room.emptySince = undefined;
+      room.lastActivityAt = now;
+    } else if (!room.emptySince) {
+      room.emptySince = now;
+    }
+  }
+
+  function markRoomPresence(roomCode: string, dna: unknown, connected: boolean) {
+    const cleanDna = normalizeRoomDna(dna);
+    const room = state.rooms[roomCode];
+    if (!room || !cleanDna) return;
+    const presence = getRoomPresence(roomCode);
+    if (connected) presence.set(cleanDna, Date.now());
+    else presence.delete(cleanDna);
+    syncRoomPresence(roomCode);
+  }
+
+  function destroyIdleRoom(roomCode: string, reason: string) {
+    const room = state.rooms[roomCode];
+    if (!room || room.status !== "ACTIVE") return;
+    room.status = "ROOM_EXPIRED";
+    room.emptySince = Date.now();
+    messagesDB.delete(roomCode);
+    roomTypers.delete(roomCode);
+    roomPresence.delete(roomCode);
+    broadcastToRoom(roomCode, { type: "room_closed", reason, status: "ROOM_EXPIRED" });
+    saveState();
+  }
+
   // Real-time typing status tracking (roomCode -> Map of senderDna -> lastActiveTimestamp)
   const roomTypers = new Map<string, Map<string, number>>();
 
   // In-memory transient P2P WebRTC signaling store for 1-to-1 private rooms (roomCode -> signals[])
   const p2pSignals = new Map<string, Array<{ id: string; roomCode: string; senderDna: string; recipientDna: string; type: string; sdp?: any; candidate?: any; timestamp: number }>>();
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [roomCode, room] of Object.entries(state.rooms)) {
+      if (!room || room.status !== "ACTIVE") continue;
+      syncRoomPresence(roomCode);
+      const duration = getRoomDuration(room);
+      const createdAt = Number(room.createdAt || room.roomCreatedAt || now);
+      const fixedExpiry = duration > 0 ? Number(room.roomEndsAt || (createdAt + duration * 1000)) : 0;
+      const connected = (room.connectedParticipants || []).length > 0;
+
+      if (fixedExpiry > 0 && now >= fixedExpiry) {
+        destroyIdleRoom(roomCode, "ROOM_DURATION_REACHED");
+      } else if (!connected && now - Number(room.emptySince || createdAt) >= ROOM_EMPTY_GRACE_MS) {
+        destroyIdleRoom(roomCode, "ROOM_EMPTY_TIMEOUT");
+      }
+    }
+    for (const [key, timestamp] of imageUploadLastAt.entries()) {
+      if (now - timestamp > IMAGE_UPLOAD_INTERVAL_MS * 2) imageUploadLastAt.delete(key);
+    }
+  }, 10000);
 
   function getActiveTypers(roomCode: string): string[] {
     const now = Date.now();
@@ -1330,6 +1418,20 @@ async function startServer() {
       cleanText = sanitized.sanitizedText;
     }
 
+    if (String(type || "text").toLowerCase() === "image") {
+      const now = Date.now();
+      const throttleKey = `${roomCode.toUpperCase()}:${normalizeRoomDna(senderDna)}`;
+      const previous = imageUploadLastAt.get(throttleKey) || 0;
+      const elapsed = now - previous;
+      if (elapsed < IMAGE_UPLOAD_INTERVAL_MS) {
+        return res.status(429).json({
+          error: "Image rate limit: send no more than one image every 5 seconds.",
+          retryAfterMs: IMAGE_UPLOAD_INTERVAL_MS - elapsed,
+        });
+      }
+      imageUploadLastAt.set(throttleKey, now);
+    }
+
     const messageObj = {
       id: id || `msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       roomCode,
@@ -1607,6 +1709,8 @@ async function startServer() {
   // Stream Server-Sent Events (SSE) for 100% latency-free real-time chat sync
   app.get("/api/rooms/stream/:roomCode", async (req, res) => {
     const { roomCode } = req.params;
+    const requesterDna = normalizeRoomDna(req.query.requesterDna || req.query.dna || req.headers["x-device-dna"]);
+    markRoomPresence(roomCode, requesterDna, true);
     
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -1661,15 +1765,31 @@ async function startServer() {
       if (index !== -1) {
         clients.splice(index, 1);
       }
+      markRoomPresence(roomCode, requesterDna, false);
     });
   });
 
   // Upload API (converts Base64 image/audio to local static files serving immediately)
   app.post("/api/upload", (req, res) => {
     try {
-      const { base64, extension, creatorDna } = req.body;
+      const { base64, extension, creatorDna, roomCode, messageType } = req.body;
       if (!base64) {
         return res.status(400).json({ error: "No base64 data provided" });
+      }
+
+      const isImage = String(messageType || "audio").toLowerCase() === "image";
+      const uploadKey = `${String(roomCode || "global").toUpperCase()}:${normalizeRoomDna(creatorDna || req.headers["x-device-dna"])}`;
+      if (isImage) {
+        const now = Date.now();
+        const previous = imageUploadLastAt.get(uploadKey) || 0;
+        const elapsed = now - previous;
+        if (elapsed < IMAGE_UPLOAD_INTERVAL_MS) {
+          return res.status(429).json({
+            error: "Image rate limit: send no more than one image every 5 seconds.",
+            retryAfterMs: IMAGE_UPLOAD_INTERVAL_MS - elapsed,
+          });
+        }
+        imageUploadLastAt.set(uploadKey, now);
       }
 
       if (creatorDna && typeof creatorDna === "string" && creatorDna.trim() !== "" && creatorDna.toLowerCase() !== "undefined" && creatorDna.toLowerCase() !== "null") {
@@ -1908,8 +2028,9 @@ async function startServer() {
         const roomsSnap = await getDocs(collection(db, "rooms"));
         roomsSnap.forEach(rSnap => {
           const rData = rSnap.data();
-          if (rData && rData.createdAt && rData.timerSeconds) {
-            if ((now - rData.createdAt) / 1000 < rData.timerSeconds) {
+          if (rData && rData.createdAt) {
+            const firestoreDuration = Number(rData.timerSeconds ?? rData.timerDuration ?? rData.duration ?? 120);
+            if (firestoreDuration === 0 || (now - rData.createdAt) / 1000 < firestoreDuration) {
               activeRoomsCount++;
             }
           }
@@ -1960,7 +2081,7 @@ async function startServer() {
     const activeChatters = onlineUsersList.filter(u => u.roomCode).length;
 
     res.json({
-      activeRoomsCount: Math.max(activeRoomsCount, Object.values(state.rooms).filter(room => (now - room.createdAt) / 1000 < room.timerSeconds).length),
+      activeRoomsCount: Math.max(activeRoomsCount, Object.values(state.rooms).filter(room => room.status === "ACTIVE" && (getRoomDuration(room) === 0 || (now - room.createdAt) / 1000 < getRoomDuration(room))).length),
       totalRoomsEver,
       activeUsersCount: Math.max(onlineUsersList.length, 1),
       activeChattersCount: activeChatters,
@@ -2306,7 +2427,7 @@ async function startServer() {
   // GET /api/telemetry - Real-time Edge/Local Telemetry Stats
   app.get("/api/telemetry", (req, res) => {
     const now = Date.now();
-    const activeRoomsCount = Object.values(state.rooms).filter(r => ((r.createdAt || 0) + (r.timerSeconds || 120) * 1000) > now).length;
+    const activeRoomsCount = Object.values(state.rooms).filter(r => r.status === "ACTIVE" && (getRoomDuration(r) === 0 || ((r.createdAt || 0) + getRoomDuration(r) * 1000) > now)).length;
     res.json({
       activeRoomsCount: Math.max(1, activeRoomsCount || 1),
       totalRoomsEver: Math.max(state.stats.roomsCreatedCount || 1, 1),
@@ -3930,7 +4051,7 @@ async function startServer() {
   app.post("/api/database/room", async (req, res) => {
     const { roomCode, creatorDna, timerSeconds, roomType, clearance, pool } = req.body;
     const turnstileToken = req.body["cf-turnstile-response"] || req.body.turnstileToken;
-    if (!roomCode || !creatorDna || !timerSeconds) {
+    if (!roomCode || !creatorDna || timerSeconds === undefined || timerSeconds === null) {
       return res.status(400).json({ error: "Missing fields" });
     }
 
@@ -3944,15 +4065,15 @@ async function startServer() {
     const key = creatorDna.toUpperCase();
     const isPro = true;
 
-    // Extended timers (up to 6 hours) and group rooms unlocked for all users
-    const capSeconds = 21600;
-    const finalTimer = Math.min(Math.max(Number(timerSeconds) || 120, 5), capSeconds);
+    // Zero means unlimited while occupied; empty rooms are still swept after ten minutes.
+    const requestedTimer = Number(timerSeconds);
+    const finalTimer = Number.isFinite(requestedTimer) && requestedTimer >= 0 ? requestedTimer : 120;
 
     const finalRoomType = roomType === "group" ? "group" : "private";
     const maxPeers = finalRoomType === "group" ? 999999 : 2;
 
     const createdAt = Date.now();
-    const roomEndsAt = createdAt + finalTimer * 1000;
+    const roomEndsAt = finalTimer > 0 ? createdAt + finalTimer * 1000 : 0;
     const serverTime = Date.now();
 
     state.rooms[roomCode] = {
@@ -3967,9 +4088,13 @@ async function startServer() {
       clearance: clearance === "under_18_protected" ? "under_18_protected" : "18_unrestricted",
       pool: pool === "under_18" ? "under_18" : "adult",
       participants: [key],
+      connectedParticipants: [],
       createdAt,
       roomCreatedAt: createdAt,
       roomEndsAt,
+      lastActivityAt: createdAt,
+      lastPresenceAt: createdAt,
+      emptySince: createdAt,
       status: "ACTIVE"
     };
     state.stats.roomsCreatedCount++;
@@ -4009,13 +4134,14 @@ async function startServer() {
 
     const now = Date.now();
     const roomCreatedAt = room.createdAt || room.roomCreatedAt || now;
-    const duration = room.timerDuration || room.timerSeconds || room.duration || 120;
-    const roomEndsAt = room.roomEndsAt || (roomCreatedAt + duration * 1000);
+    const duration = getRoomDuration(room);
+    const roomEndsAt = duration > 0 ? (room.roomEndsAt || (roomCreatedAt + duration * 1000)) : 0;
     const serverTime = Date.now();
-    const remainingMs = Math.max(0, roomEndsAt - serverTime);
-    const remainingSeconds = Math.ceil(remainingMs / 1000);
+    syncRoomPresence(roomCode);
+    const remainingMs = duration > 0 ? Math.max(0, roomEndsAt - serverTime) : 0;
+    const remainingSeconds = duration > 0 ? Math.ceil(remainingMs / 1000) : -1;
 
-    if (remainingSeconds <= 0) {
+    if (duration > 0 && remainingSeconds <= 0) {
       room.status = "ROOM_EXPIRED";
       saveState();
       return res.status(400).json({ error: "Room has expired", hasExpired: true, status: "ROOM_EXPIRED" });
@@ -4049,6 +4175,8 @@ async function startServer() {
       });
     }
 
+    if (requesterKey) markRoomPresence(roomCode, requesterKey, true);
+
     res.json({
       ...room,
       roomCreatedAt,
@@ -4060,7 +4188,8 @@ async function startServer() {
       serverTime,
       remainingMs,
       remainingSeconds,
-      hasExpired: remainingSeconds <= 0,
+      hasExpired: duration > 0 && remainingSeconds <= 0,
+      isUnlimited: duration === 0,
       status: room.status || "ACTIVE",
       room,
       success: true,
@@ -4080,13 +4209,14 @@ async function startServer() {
 
     const now = Date.now();
     const roomCreatedAt = room.createdAt || room.roomCreatedAt || now;
-    const duration = room.timerDuration || room.timerSeconds || room.duration || 120;
-    const roomEndsAt = room.roomEndsAt || (roomCreatedAt + duration * 1000);
+    const duration = getRoomDuration(room);
+    const roomEndsAt = duration > 0 ? (room.roomEndsAt || (roomCreatedAt + duration * 1000)) : 0;
     const serverTime = Date.now();
-    const remainingMs = Math.max(0, roomEndsAt - serverTime);
-    const remainingSeconds = Math.ceil(remainingMs / 1000);
+    syncRoomPresence(roomCode);
+    const remainingMs = duration > 0 ? Math.max(0, roomEndsAt - serverTime) : 0;
+    const remainingSeconds = duration > 0 ? Math.ceil(remainingMs / 1000) : -1;
 
-    if (remainingSeconds <= 0) {
+    if (duration > 0 && remainingSeconds <= 0) {
       room.status = "ROOM_EXPIRED";
       saveState();
       return res.status(404).json({ error: "Room has expired", hasExpired: true, status: "ROOM_EXPIRED" });
@@ -4105,6 +4235,8 @@ async function startServer() {
       });
     }
 
+    if (requesterKey) markRoomPresence(roomCode, requesterKey, true);
+
     res.json({
       ...room,
       roomCreatedAt,
@@ -4116,7 +4248,8 @@ async function startServer() {
       serverTime,
       remainingMs,
       remainingSeconds,
-      hasExpired: remainingSeconds <= 0,
+      hasExpired: duration > 0 && remainingSeconds <= 0,
+      isUnlimited: duration === 0,
       status: room.status || "ACTIVE",
       room,
       success: true,
@@ -4137,6 +4270,7 @@ async function startServer() {
         nickname: nickname || "Anonymous",
         gender: gender || "boy"
       });
+      if (roomCode) markRoomPresence(String(roomCode), cleanDna, true);
       if (db) {
         try {
           await setDoc(doc(db, "heartbeats", cleanDna), {
