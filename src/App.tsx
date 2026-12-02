@@ -1200,6 +1200,16 @@ export default function App() {
     }
   };
 
+  // RTDB and both fallback streams can deliver the same packet concurrently.
+  // NullState receive chains are mutable, so every individual decryption must
+  // use the same queue as history/list decryption.
+  const decryptMessageQueued = (msg: Message): Promise<Message> => {
+    const run = () => decryptIncomingMessage(msg);
+    const next = decryptQueueRef.current.then(run, run);
+    decryptQueueRef.current = next.then(() => undefined, () => undefined);
+    return next;
+  };
+
   const decryptMessageList = (list: Message[]): Promise<Message[]> => {
     const run = async () => {
       const sorted = [...list].sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
@@ -2870,9 +2880,17 @@ export default function App() {
                 mediaUrl: upd.mediaUrl || upd.fileUrl || "",
                 fileUrl: upd.fileUrl || upd.mediaUrl || "",
               };
-              decryptIncomingMessage(sanitizedUpdate).then((decryptedUpd) => {
+              decryptMessageQueued(sanitizedUpdate).then((decryptedUpd) => {
                 if (!isEffectActive) return;
-                setRoomMessages((prev) => prev.map((m) => (m.id === decryptedUpd.id ? decryptedUpd : m)));
+                setRoomMessages((prev) => prev.map((m) => {
+                  if (m.id !== decryptedUpd.id) return m;
+                  const failed = decryptedUpd.text === "[DECRYPTION FAILED // INVALID SECRET KEY]";
+                  const alreadyDecrypted = m.isEncrypted && (
+                    Boolean(m.text && !m.text.startsWith("[")) ||
+                    Boolean(m.mediaUrl || m.fileUrl)
+                  );
+                  return failed && alreadyDecrypted ? m : decryptedUpd;
+                }));
               });
             } else {
               // It is a single new message
@@ -2888,7 +2906,7 @@ export default function App() {
                 mediaUrl: rawMsg.mediaUrl || rawMsg.fileUrl || "",
                 fileUrl: rawMsg.fileUrl || rawMsg.mediaUrl || "",
               };
-              decryptIncomingMessage(sanitizedMsg).then((decryptedMsg) => {
+              decryptMessageQueued(sanitizedMsg).then((decryptedMsg) => {
                 if (!isEffectActive) return;
                 setRoomMessages((prev) => {
                   if (prev.some((m) => m.id === decryptedMsg.id)) return prev;
@@ -2920,7 +2938,7 @@ export default function App() {
               mediaUrl: message.mediaUrl || message.fileUrl || "",
               fileUrl: message.fileUrl || message.mediaUrl || "",
             };
-            decryptIncomingMessage(sanitizedMsg).then((decryptedMsg) => {
+            decryptMessageQueued(sanitizedMsg).then((decryptedMsg) => {
               if (!isEffectActive) return;
               setRoomMessages((prev) => {
                 if (prev.some((m) => m.id === decryptedMsg.id)) return prev;
