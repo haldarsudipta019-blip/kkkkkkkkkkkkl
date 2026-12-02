@@ -1214,14 +1214,21 @@ export default function App() {
     return next;
   };
 
-  // Re-decrypt any encrypted messages when NullState session becomes available
+  // Re-decrypt encrypted messages both when the NullState session becomes available
+  // and when messages arrive after the session has already initialized. Without the
+  // message-count trigger, a fast history/SSE response could leave a placeholder
+  // permanently rendered as "AWAITING SECRET KEY".
+  const pendingDecryptCount = roomMessages.reduce(
+    (count, message) => count + (message?.isEncrypted && message?.ciphertext && message.text === "[AWAITING SECRET KEY TO DECRYPT]" ? 1 : 0),
+    0
+  );
   useEffect(() => {
-    if (nullstateSession && roomMessages.some((m) => m.isEncrypted && m.ciphertext)) {
+    if (nullstateSession && pendingDecryptCount > 0) {
       decryptMessageList(roomMessages).then((decryptedList) => {
         setRoomMessages(decryptedList);
       });
     }
-  }, [nullstateSession]);
+  }, [nullstateSession, pendingDecryptCount, roomMessages.length]);
 
   // WebRTC P2P Transfer State
   const [p2pTransferState, setP2pTransferState] = useState<{
