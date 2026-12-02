@@ -3737,30 +3737,14 @@ export default function App() {
       return;
     }
 
-    try {
-      // Audio upload path
-      const uploadRes = await fetch("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ base64: base64Data, extension, creatorDna: myDna, messageType })
-      });
-
-      if (!uploadRes.ok) {
-        throw new Error("Transceiver rejected payload packet.");
-      }
-
-      const { url } = await uploadRes.json();
-      incrementDailyMediaUploadCount();
-      setMediaCounter(getDailyMediaUploadCount());
-      await fetchGlobalUploadCount();
-      await sendMessagePacket(messageType, undefined, url);
-    } catch (err) {
-      console.error(err);
-      incrementDailyMediaUploadCount();
-      setMediaCounter(getDailyMediaUploadCount());
-      // Fallback to local Base64 Data URL if network upload fails
-      await sendMessagePacket(messageType, undefined, base64Data);
-    }
+    // Cloudflare Pages has no durable /api/upload route in production. Keep
+    // voice notes on the same encrypted packet path as images instead of
+    // depending on an unimplemented upload service. The audio data URL is
+    // encrypted before it leaves the browser and reconstructed by the peer.
+    incrementDailyMediaUploadCount();
+    setMediaCounter(getDailyMediaUploadCount());
+    fetchGlobalUploadCount().catch(() => {});
+    await sendMessagePacket(messageType, undefined, base64Data);
   };
 
   // Trigger input photo upload via Firebase Storage + Canvas compression helper
