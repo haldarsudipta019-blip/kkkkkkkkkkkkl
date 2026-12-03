@@ -4824,7 +4824,7 @@ export default function App() {
         </header>
 
         {/* MAIN CENTER FLEXIBLE WORKSPACE DISPLAY */}
-        <main className={`flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center ${route === "gate" ? "bg-[#09090b]/20 backdrop-blur-[1px] min-h-screen" : "bg-[#020202]/30 backdrop-blur-sm"}`}>
+        <main className={`flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center ${route === "gate" ? "bg-[#09090b]/40 backdrop-blur-xs min-h-screen" : "bg-[#020202]/30 backdrop-blur-sm"}`}>
           
           {/* Gateways form on PC - Single Centered Column */}
           {route === "gate" && (
@@ -4866,7 +4866,7 @@ export default function App() {
           {/* PC Chat Terminal Interface layout */}
           {route === "chat" && activeRoom && (
             <div className="w-full max-w-5xl h-[calc(100dvh-4.5rem)] max-h-[calc(100dvh-4.5rem)] min-h-0 p-2 sm:p-4 flex flex-col flex-1 overflow-hidden">
-              <div className="flex flex-col flex-1 min-h-0 h-full max-h-full w-full bg-[#0b0f19] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+              <div className="flex flex-col flex-1 min-h-0 h-full max-h-full w-full bg-[#0b0f19]/35 border border-slate-800/80 rounded-2xl overflow-hidden shadow-2xl">
                 <InnerRoomView
                   activeRoom={activeRoom}
                   roomMessages={roomMessages}

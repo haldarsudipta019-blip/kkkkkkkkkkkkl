@@ -64,12 +64,10 @@ function isLowPower(): boolean {
   return false;
 }
 
-// Keep desktop initialization light enough to render reliably on integrated GPUs.
-// The previous 36,000-particle build could spend long enough building the spatial
-// graph that the canvas appeared blank on PC while the mobile budget rendered.
+// Substantially increased particle density for PC only (36,000 particles)
 function particleBudget(isPc: boolean, role: ParticleRole): number {
   if (isPc) {
-    return isLowPower() ? 4200 : 9000;
+    return isLowPower() ? 18000 : 36000;
   }
   const base = { desktop: 12000, tablet: 1350, mobile: 700 }[role];
   return isLowPower() ? Math.round(base * 0.5) : base;
@@ -147,8 +145,6 @@ export const ParticleBackground: React.FC<{ interactive?: boolean }> = React.mem
       renderer.domElement.style.height = "100%";
       renderer.domElement.style.pointerEvents = "none";
       renderer.domElement.style.display = "block";
-      renderer.domElement.style.filter = "blur(0.35px)";
-      renderer.domElement.style.opacity = "0.92";
 
       container.appendChild(renderer.domElement);
 
