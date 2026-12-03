@@ -1,6 +1,9 @@
+import { getParticipantToken, verifyParticipantToken } from "../../../_middleware";
+
 interface Env {
   DB?: D1Database;
   ROOM_KV?: KVNamespace;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 const CORS_HEADERS = {
@@ -56,6 +59,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   if (!roomCode) {
     return new Response("Missing roomCode", { status: 400 });
+  }
+
+  if (roomCode !== "global-lobby" && !await verifyParticipantToken(env, getParticipantToken(request), roomCode)) {
+    return new Response(JSON.stringify({ error: "Participant authentication required." }), {
+      status: 401,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
   }
 
   const encoder = new TextEncoder();

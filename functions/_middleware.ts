@@ -37,6 +37,92 @@ export function getSigningSecret(env?: Partial<Env>): string | null {
   return secret.trim() ? secret.trim() : null;
 }
 
+interface ParticipantTokenEnv {
+  PARTICIPANT_TOKEN_SECRET?: string;
+}
+
+interface ParticipantTokenPayload {
+  roomCode: string;
+  participantDna: string;
+  issuedAt: number;
+  expiresAt: number;
+  nonce: string;
+}
+
+function encodeTokenPart(value: string): string {
+  return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeTokenPart(value: string): string {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
+  return atob(padded);
+}
+
+async function signParticipantToken(payloadB64: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  return Array.from(new Uint8Array(signature)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function createParticipantToken(
+  env: ParticipantTokenEnv,
+  roomCode: string,
+  participantDna: string,
+  ttlMs = 30 * 60 * 1000
+): Promise<string> {
+  const secret = String(env.PARTICIPANT_TOKEN_SECRET || "").trim();
+  if (!secret) throw new Error("Missing PARTICIPANT_TOKEN_SECRET environment variable.");
+  const random = new Uint8Array(16);
+  crypto.getRandomValues(random);
+  const nonce = Array.from(random).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const now = Date.now();
+  const payload: ParticipantTokenPayload = {
+    roomCode: String(roomCode).trim().toUpperCase(),
+    participantDna: String(participantDna).trim().toUpperCase(),
+    issuedAt: now,
+    expiresAt: now + ttlMs,
+    nonce,
+  };
+  const payloadB64 = encodeTokenPart(JSON.stringify(payload));
+  return `${payloadB64}.${await signParticipantToken(payloadB64, secret)}`;
+}
+
+export async function verifyParticipantToken(
+  env: ParticipantTokenEnv,
+  token: string | null | undefined,
+  roomCode: string,
+  participantDna?: string
+): Promise<ParticipantTokenPayload | null> {
+  const secret = String(env.PARTICIPANT_TOKEN_SECRET || "").trim();
+  if (!secret || !token) return null;
+  const parts = String(token).split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const expected = await signParticipantToken(parts[0], secret);
+  if (!timingSafeEqualStrings(expected, parts[1])) return null;
+  try {
+    const payload = JSON.parse(decodeTokenPart(parts[0])) as ParticipantTokenPayload;
+    const expectedRoom = String(roomCode).trim().toUpperCase();
+    const expectedDna = participantDna ? String(participantDna).trim().toUpperCase() : "";
+    if (!payload || payload.roomCode !== expectedRoom || payload.expiresAt <= Date.now()) return null;
+    if (expectedDna && payload.participantDna !== expectedDna) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function getParticipantToken(request: Request): string | null {
+  const authorization = request.headers.get("Authorization") || "";
+  if (authorization.toLowerCase().startsWith("bearer ")) return authorization.slice(7).trim();
+  return request.headers.get("X-Participant-Token") || new URL(request.url).searchParams.get("participantToken");
+}
+
 export function parseCookies(cookieHeader?: string | null): Record<string, string> {
   const list: Record<string, string> = {};
   if (!cookieHeader) return list;

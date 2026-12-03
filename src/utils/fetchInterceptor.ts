@@ -1,3 +1,9 @@
+let participantToken: string | null = null;
+
+export function setParticipantToken(token: string | null | undefined) {
+  participantToken = token ? String(token) : null;
+}
+
 export function initFetchInterceptor() {
   if (typeof window === "undefined" || !window.fetch) return;
   if ((window.fetch as any).__phantomInterceptorPatched) return;
@@ -26,6 +32,10 @@ export function initFetchInterceptor() {
         }
       }
 
+      if (participantToken && !headers.has("X-Participant-Token")) {
+        headers.set("X-Participant-Token", participantToken);
+      }
+
       init = {
         ...init,
         headers,
@@ -46,7 +56,8 @@ export function connectRoomStream(
     onParticipantJoined?: (data: any) => void;
     onRoomClosed?: (data: any) => void;
     onError?: (err: any) => void;
-  }
+  },
+  token?: string | null
 ) {
   if (!roomCode) return () => {};
 
@@ -57,7 +68,9 @@ export function connectRoomStream(
     if (!active) return;
     try {
       const deviceDna = localStorage.getItem("phantom_device_dna") || "GHOST-DNA-DEFAULT";
-      const url = `/api/rooms/stream/${encodeURIComponent(roomCode)}?dna=${encodeURIComponent(deviceDna)}`;
+      const activeToken = token || participantToken;
+      const tokenQuery = activeToken ? `&participantToken=${encodeURIComponent(activeToken)}` : "";
+      const url = `/api/rooms/stream/${encodeURIComponent(roomCode)}?dna=${encodeURIComponent(deviceDna)}${tokenQuery}`;
       eventSource = new EventSource(url);
 
       eventSource.onmessage = (event) => {

@@ -1,3 +1,5 @@
+import { createParticipantToken } from "../../_middleware";
+
 interface Env {
   DB: D1Database;
   ROOM_KV: KVNamespace;
@@ -5,6 +7,7 @@ interface Env {
   PUSHER_KEY?: string;
   PUSHER_SECRET?: string;
   PUSHER_CLUSTER?: string;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 // Universal Web-Crypto HMAC-SHA256 Pusher event trigger helper
@@ -151,10 +154,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       roomConfig: roomPayload.roomConfig
     });
 
+    const participantToken = await createParticipantToken(env, roomCode, body.creatorDna || body.dna || "");
     return new Response(JSON.stringify({ 
       success: true, 
       roomCode, 
       ttlSeconds,
+      participantToken,
       pusherEnabled: Boolean(env.PUSHER_KEY && env.PUSHER_SECRET)
     }), {
       status: 200,

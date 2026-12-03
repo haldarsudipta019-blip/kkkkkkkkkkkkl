@@ -1,14 +1,16 @@
 import { sanitizeProtectedStreamMessage } from "../../../../src/workers/relay";
+import { getParticipantToken, verifyParticipantToken } from "../../../_middleware";
 
 interface Env {
   DB?: D1Database;
   ROOM_KV?: KVNamespace;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Participant-Token, X-Device-DNA",
   "Content-Type": "application/json",
 };
 const corsHeaders = CORS_HEADERS;
@@ -119,11 +121,14 @@ async function writeRoomMessage(env: Env, messageObj: any): Promise<void> {
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { params, env } = context;
+  const { request, params, env } = context;
   const rawRoomCode = String(params.roomCode || "").trim();
   const roomCode = rawRoomCode.toLowerCase() === "global-lobby" ? "global-lobby" : rawRoomCode.toUpperCase();
 
   try {
+    if (roomCode !== "global-lobby" && !await verifyParticipantToken(env, getParticipantToken(request), roomCode)) {
+      return new Response(JSON.stringify({ error: "Participant authentication required." }), { status: 401, headers: corsHeaders });
+    }
     const messages = await readRoomMessages(env, roomCode);
 
     return new Response(JSON.stringify(messages), {
@@ -145,6 +150,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   try {
     const body: any = await request.json().catch(() => ({}));
+    if (roomCode !== "global-lobby" && !await verifyParticipantToken(env, getParticipantToken(request), roomCode, body.senderDna)) {
+      return new Response(JSON.stringify({ error: "Participant authentication required." }), { status: 401, headers: corsHeaders });
+    }
     if (!body.senderDna || !body.nickname) {
       return new Response(JSON.stringify({ error: "Missing sender information." }), {
         status: 400,
@@ -252,6 +260,6 @@ function corsHeadersWithoutContentType() {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Participant-Token, X-Device-DNA",
   };
 }

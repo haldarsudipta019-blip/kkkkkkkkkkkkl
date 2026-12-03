@@ -1,6 +1,9 @@
+import { createParticipantToken } from "../../../_middleware";
+
 interface Env {
   DB?: D1Database;
   ROOM_KV?: KVNamespace;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -104,8 +107,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
+    const participantToken = await createParticipantToken(env, roomCode, requesterDna || roomConfig.creatorDna);
     const payload = {
       ...roomConfig,
+      participantToken,
       roomCode,
       roomCreatedAt,
       createdAt: roomCreatedAt,

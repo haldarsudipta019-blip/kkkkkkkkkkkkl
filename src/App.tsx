@@ -116,7 +116,7 @@ import {
   extractSecretFromInput,
   type DerivedNullStateRoomKey,
 } from "./utils/crypto";
-import { initFetchInterceptor, connectRoomStream } from "./utils/fetchInterceptor";
+import { initFetchInterceptor, connectRoomStream, setParticipantToken } from "./utils/fetchInterceptor";
 import { containsExplicitContent } from "./workers/relay";
 
 initFetchInterceptor();
@@ -3202,6 +3202,7 @@ export default function App() {
     }
     setActiveRoom(null);
     setRoomMessages([]);
+    setParticipantToken(null);
     setRoomSecretKey("");
     roomSecretKeyRef.current = "";
     derivedRoomKeysRef.current = null;
@@ -3376,6 +3377,7 @@ export default function App() {
           })
         }).catch(() => {});
 
+        setParticipantToken(data.room?.participantToken || data.participantToken || null);
         setRoomAccessDeniedError(null);
         setMissingKeyError(null);
         setRoomSecretKey(generatedSecretKey);
@@ -3542,6 +3544,7 @@ export default function App() {
         extractedFromJoin.secretKey ||
         normalizeHashKey(window.location.hash);
 
+      setParticipantToken(data.participantToken || data.room?.participantToken || null);
       setRoomAccessDeniedError(null);
       setMissingKeyError(null);
       setRoomSecretKey(effectiveSecretKey);
@@ -3641,6 +3644,7 @@ export default function App() {
           extracted.secretKey ||
           normalizeHashKey(window.location.hash);
 
+        setParticipantToken(data.participantToken || data.room?.participantToken || null);
         setRoomAccessDeniedError(null);
         setMissingKeyError(null);
         setRoomSecretKey(effectiveSecretKey);

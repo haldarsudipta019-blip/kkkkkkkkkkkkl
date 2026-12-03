@@ -1,9 +1,12 @@
+import { createParticipantToken } from "../../../_middleware";
+
 interface Env {
   DB?: D1Database;
   ROOM_KV?: KVNamespace;
   TURNSTILE_SECRET?: string;
   CLOUDFLARE_TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -83,6 +86,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const serverTime = Date.now();
     const effectiveRoomType = roomType === "group" ? "group" : "private";
     const maxPeers = effectiveRoomType === "group" ? 999999 : 2;
+    const participantToken = await createParticipantToken(env, roomCode, creatorDna);
 
     const roomConfig = {
       roomCode,
@@ -136,7 +140,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     return new Response(JSON.stringify({
       success: true,
-      room: roomConfig,
+      room: { ...roomConfig, participantToken },
       status: "ACTIVE"
     }), {
       status: 200,
