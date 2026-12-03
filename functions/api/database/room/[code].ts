@@ -1,6 +1,9 @@
+import { createParticipantToken } from "../../../_middleware";
+
 interface Env {
   DB?: D1Database;
   ROOM_KV?: KVNamespace;
+  PARTICIPANT_TOKEN_SECRET?: string;
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
@@ -97,8 +100,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       room: roomConfig,
       success: true
     };
+    const participantToken = await createParticipantToken(
+      env,
+      roomCode,
+      requesterDna || roomConfig.creatorDna || ""
+    );
+    const responsePayload = { ...payload, participantToken };
 
-    return new Response(JSON.stringify(payload), {
+    return new Response(JSON.stringify(responsePayload), {
       status: 200,
       headers: corsHeaders
     });
