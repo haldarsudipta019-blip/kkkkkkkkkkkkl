@@ -1,5 +1,5 @@
 import React from "react";
-import { ShieldCheck, ShieldAlert, Lock, AlertTriangle, Sparkles, Terminal } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Lock, Sparkles, X } from "lucide-react";
 
 export type PhantomClearance = "18_unrestricted" | "under_18_protected";
 
@@ -17,53 +17,47 @@ export function AgeGateModal({ isOpen, onSelectClearance, onCancel }: AgeGateMod
       role="dialog"
       aria-modal="true"
       aria-labelledby="age-gate-title"
-      className="fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6 bg-[#02040a]/80 backdrop-blur-xl animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-lg bg-zinc-950/95 border-2 border-cyan-500/40 rounded-2xl p-5 sm:p-7 shadow-[0_0_50px_rgba(6,182,212,0.25)] text-left font-mono overflow-hidden flex flex-col gap-5 select-none">
-        {/* Subtle Cyberpunk Scanline Glow */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500 via-amber-400 to-rose-500 animate-pulse" />
-        
-        {/* Header Badge & Title */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-[10px] tracking-widest text-cyan-400 uppercase bg-cyan-950/70 border border-cyan-500/30 px-2.5 py-1 rounded-full w-fit">
-            <Terminal className="w-3 h-3 text-cyan-400" />
-            <span>NULLSTATE SAFETY SHIELD // CLEARANCE PROTOCOL</span>
+      <div className="relative w-full max-w-xl bg-[#0a0f18]/95 border border-white/10 rounded-3xl p-5 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.55)] text-left overflow-hidden flex flex-col gap-6 select-none">
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent" />
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-cyan-300/80">Phantom Chat</div>
+            <h2 id="age-gate-title" className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+              Choose your access lane
+            </h2>
+            <p className="max-w-md text-sm leading-relaxed text-slate-400">
+              Select the pool that matches your age. Rooms stay temporary, and the two pools never mix.
+            </p>
           </div>
-
-          <h2
-            id="age-gate-title"
-            className="text-xl sm:text-2xl font-bold text-white tracking-wide flex items-center gap-2"
-          >
-            <span>Age & Pool Verification</span>
-          </h2>
-
-          <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-            Phantom Chat enforces absolute volatile pool separation between adults and minors.
-            Zero cookies, zero persistent databases. Your clearance exists exclusively in volatile
-            RAM (<span className="text-cyan-300 font-mono">sessionStorage</span>) and purges upon tab closure.
-          </p>
+          {onCancel && (
+            <button type="button" onClick={onCancel} className="rounded-full p-2 text-slate-500 hover:bg-white/5 hover:text-white transition-colors" aria-label="Close">
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {/* Clearance Stream Buttons */}
-        <div className="flex flex-col gap-3 pt-1">
+        <div className="grid gap-3 sm:grid-cols-2">
           {/* OPTION 1: UNRESTRICTED ACCESS (18+) */}
           <button
             type="button"
             onClick={() => onSelectClearance("18_unrestricted")}
-            className="group relative flex flex-col p-4 rounded-xl border border-cyan-500/40 bg-zinc-900/90 hover:bg-cyan-950/40 hover:border-cyan-400 transition-all text-left cursor-pointer shadow-lg active:scale-[0.99]"
+            className="group relative flex flex-col justify-between gap-6 p-4 sm:p-5 rounded-2xl border border-cyan-400/25 bg-cyan-400/[0.04] hover:bg-cyan-400/[0.09] hover:border-cyan-300/60 transition-all text-left cursor-pointer active:scale-[0.99]"
           >
             <div className="flex items-center justify-between w-full mb-1.5">
-              <span className="text-xs sm:text-sm font-bold text-cyan-300 tracking-wider flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-cyan-400 group-hover:scale-110 transition-transform" />
-                <span>[ UNRESTRICTED ACCESS // 18+ ]</span>
+              <span className="text-sm font-semibold text-cyan-200 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-cyan-300 group-hover:scale-110 transition-transform" />
+                <span>18 and over</span>
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 border border-cyan-500/50 text-cyan-400">
-                POOL: ADULT
+              <span className="text-[10px] font-mono px-2 py-1 rounded-full bg-cyan-300/10 text-cyan-200">
+                ADULT
               </span>
             </div>
-            <p className="text-[11px] text-zinc-300 font-sans leading-normal">
-              Operators age 18 and older. Standard ephemeral encryption with unfiltered peer matching.
-              Direct pairing locked strictly to verified adult queue (<span className="text-cyan-400 font-mono">/queues/adult</span>).
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Standard temporary rooms and adult-only matching.
             </p>
           </button>
 
@@ -71,50 +65,40 @@ export function AgeGateModal({ isOpen, onSelectClearance, onCancel }: AgeGateMod
           <button
             type="button"
             onClick={() => onSelectClearance("under_18_protected")}
-            className="group relative flex flex-col p-4 rounded-xl border border-amber-500/40 bg-zinc-900/90 hover:bg-amber-950/40 hover:border-amber-400 transition-all text-left cursor-pointer shadow-lg active:scale-[0.99]"
+            className="group relative flex flex-col justify-between gap-6 p-4 sm:p-5 rounded-2xl border border-amber-300/25 bg-amber-300/[0.04] hover:bg-amber-300/[0.09] hover:border-amber-200/60 transition-all text-left cursor-pointer active:scale-[0.99]"
           >
             <div className="flex items-center justify-between w-full mb-1.5">
-              <span className="text-xs sm:text-sm font-bold text-amber-300 tracking-wider flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-                <span>[ PROTECTED STREAM // UNDER 18 ]</span>
+              <span className="text-sm font-semibold text-amber-200 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-300 group-hover:scale-110 transition-transform" />
+                <span>Under 18</span>
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 border border-amber-500/50 text-amber-400">
-                POOL: MINOR
+              <span className="text-[10px] font-mono px-2 py-1 rounded-full bg-amber-300/10 text-amber-200">
+                PROTECTED
               </span>
             </div>
-            <p className="text-[11px] text-zinc-300 font-sans leading-normal">
-              Operators under 18 years old. Activates the 2-Pass Canonical Edge Sanitizer, homoglyph flattening,
-              and strict anti-grooming link/contact shield (<span className="text-amber-400 font-mono">/queues/under_18</span>).
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Protected matching with stricter safety and contact controls.
             </p>
           </button>
         </div>
 
-        {/* Zero-Persistence Security Badges */}
-        <div className="pt-2 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-500 font-mono">
+        <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 font-mono">
           <div className="flex items-center gap-1.5">
             <Lock className="w-3 h-3 text-cyan-400" />
-            <span>RAM-ONLY PURGE</span>
+            <span>RAM-ONLY</span>
           </div>
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-3 h-3 text-amber-400" />
             <span>NO DISK LOGS</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <AlertTriangle className="w-3 h-3 text-rose-400" />
-            <span>CROSS-POOL ISOLATION</span>
+            <ShieldCheck className="w-3 h-3 text-emerald-400" />
+            <span>SEPARATE POOLS</span>
           </div>
         </div>
 
         {/* Optional Back / Cancel button */}
-        {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-center text-xs text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer py-1"
-          >
-            ← Return to Landing Page
-          </button>
-        )}
+        {onCancel && <button type="button" onClick={onCancel} className="text-center text-xs text-slate-500 hover:text-slate-200 transition-colors cursor-pointer py-1">Return to landing page</button>}
       </div>
     </div>
   );

@@ -319,6 +319,10 @@ export function SyncModal({
   // Copy code helper
   const handleCopyCode = () => {
     if (!pairingCode) return;
+    if (!captchaToken) {
+      setJoinError("Complete the browser-sync reCAPTCHA before using the pairing code.");
+      return;
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(pairingCode).then(() => {
         setCopiedCode(true);
@@ -629,6 +633,42 @@ export function SyncModal({
           </div>
         )}
 
+        {/* Shared browser-sync verification gate */}
+        <div className="space-y-2 rounded-xl border border-cyan-500/25 bg-cyan-950/15 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200">
+                Human verification required
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400 font-sans leading-relaxed">
+                Complete the reCAPTCHA to open browser pairing controls.
+              </p>
+            </div>
+            {captchaToken && (
+              <Check className="w-4 h-4 shrink-0 text-emerald-400" aria-label="Verification complete" />
+            )}
+          </div>
+          <div className="flex justify-center overflow-x-auto">
+            <ReCAPTCHA
+              ref={captchaRef}
+              sitekey={BROWSER_SYNC_RECAPTCHA_SITEKEY}
+              theme="dark"
+              onChange={(token) => {
+                setCaptchaToken(token);
+                setJoinError(null);
+              }}
+              onExpired={() => {
+                setCaptchaToken(null);
+                setJoinError("Browser-sync reCAPTCHA expired. Please verify again.");
+              }}
+              onErrored={() => {
+                setCaptchaToken(null);
+                setJoinError("Browser-sync reCAPTCHA failed to load. Please retry.");
+              }}
+            />
+          </div>
+        </div>
+
         {/* Mode Selector Tabs */}
         <div className="grid grid-cols-2 p-1 bg-[#060a12] border border-slate-800 rounded-xl">
           <button
@@ -794,33 +834,6 @@ export function SyncModal({
               <p className="text-xs text-slate-300 font-sans leading-relaxed">
                 Enter the 6-digit pairing code shown on your primary browser to link this browser to the same Phantom Chat Device ID. The code is for identity synchronization, not user tracking.
               </p>
-            )}
-
-            {!isLocked && (
-              <div className="space-y-2 rounded-xl border border-slate-800 bg-[#070b14] p-3">
-                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-300 text-center">
-                  Human verification required
-                </div>
-                <div className="flex justify-center overflow-x-auto">
-                  <ReCAPTCHA
-                    ref={captchaRef}
-                    sitekey={BROWSER_SYNC_RECAPTCHA_SITEKEY}
-                    theme="dark"
-                    onChange={(token) => {
-                      setCaptchaToken(token);
-                      setJoinError(null);
-                    }}
-                    onExpired={() => {
-                      setCaptchaToken(null);
-                      setJoinError("Browser-sync reCAPTCHA expired. Please verify again.");
-                    }}
-                    onErrored={() => {
-                      setCaptchaToken(null);
-                      setJoinError("Browser-sync reCAPTCHA failed to load. Please retry.");
-                    }}
-                  />
-                </div>
-              </div>
             )}
 
             {/* Single 6-Box Digit Input Array */}
