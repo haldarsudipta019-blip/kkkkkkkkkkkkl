@@ -1165,10 +1165,14 @@ export default function App() {
 
       let result: { plaintext: Uint8Array };
       try {
-        result = await decryptPacket(activeSession, wirePacket);
-      } catch {
-        // Handle own reloaded messages or concurrent group peers sharing same direction
+        // Realtime history, RTDB, and SSE can deliver the same packet more
+        // than once and in different orders. Decode from the deterministic
+        // room seed first so those deliveries never mutate the live chain.
         result = await decryptWithFreshFallback(wirePacket);
+      } catch {
+        // Keep the live session as a compatibility fallback for packets from
+        // an older in-memory session that has already advanced its chain.
+        result = await decryptPacket(activeSession, wirePacket);
       }
 
       const plaintext = new TextDecoder().decode(result.plaintext);
@@ -3531,10 +3535,12 @@ export default function App() {
         return;
       }
 
+      // Never reuse the previous room's in-memory key when joining by code.
+      // A room key is private to its invite fragment; silently carrying an old
+      // key forward makes every packet look like an invalid-secret-key failure.
       const effectiveSecretKey =
         extractedFromJoin.secretKey ||
-        normalizeHashKey(window.location.hash) ||
-        roomSecretKeyRef.current;
+        normalizeHashKey(window.location.hash);
 
       setRoomAccessDeniedError(null);
       setMissingKeyError(null);
@@ -3629,10 +3635,11 @@ export default function App() {
           return;
         }
 
+        // Direct links must provide their own #secret fragment. Do not fall
+        // back to a key from a previously opened room.
         const effectiveSecretKey =
           extracted.secretKey ||
-          normalizeHashKey(window.location.hash) ||
-          roomSecretKeyRef.current;
+          normalizeHashKey(window.location.hash);
 
         setRoomAccessDeniedError(null);
         setMissingKeyError(null);
