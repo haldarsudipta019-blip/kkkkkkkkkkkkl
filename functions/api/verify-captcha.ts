@@ -1,6 +1,12 @@
 interface Env {
   RECAPTCHA_SECRET_KEY?: string;
   VITE_RECAPTCHA_SECRET_KEY?: string;
+  RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY?: string;
+  RECAPTCHA_GLOBAL_SECRET_KEY?: string;
+  VITE_RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY?: string;
+  RECAPTCHA_BROWSER_SYNC_SECRET_KEY?: string;
+  RECAPTCHA_SYNC_SECRET_KEY?: string;
+  VITE_RECAPTCHA_BROWSER_SYNC_SECRET_KEY?: string;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -15,6 +21,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   try {
     const body: any = await request.json().catch(() => ({}));
     const token = body.token || body.response || "";
+    const purpose = body.purpose === "browser-sync" ? "browser-sync" : "global-lobby";
 
     if (!token || typeof token !== "string" || !token.trim()) {
       return new Response(
@@ -23,7 +30,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
+    const processEnv = typeof process !== "undefined" && process.env ? process.env : {};
     const secretKey =
+      (purpose === "global-lobby"
+        ? env.RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY ||
+          env.RECAPTCHA_GLOBAL_SECRET_KEY ||
+          env.VITE_RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY ||
+          processEnv.RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY ||
+          processEnv.RECAPTCHA_GLOBAL_SECRET_KEY ||
+          processEnv.VITE_RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY
+        : env.RECAPTCHA_BROWSER_SYNC_SECRET_KEY ||
+          env.RECAPTCHA_SYNC_SECRET_KEY ||
+          env.VITE_RECAPTCHA_BROWSER_SYNC_SECRET_KEY ||
+          processEnv.RECAPTCHA_BROWSER_SYNC_SECRET_KEY ||
+          processEnv.RECAPTCHA_SYNC_SECRET_KEY ||
+          processEnv.VITE_RECAPTCHA_BROWSER_SYNC_SECRET_KEY) ||
       env.RECAPTCHA_SECRET_KEY ||
       env.VITE_RECAPTCHA_SECRET_KEY ||
       (typeof process !== "undefined" && process.env && (process.env.RECAPTCHA_SECRET_KEY || process.env.VITE_RECAPTCHA_SECRET_KEY)) ||

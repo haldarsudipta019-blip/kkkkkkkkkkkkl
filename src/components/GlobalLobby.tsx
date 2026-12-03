@@ -158,7 +158,7 @@ export function GlobalLobby({
       const verifyRes = await fetch("/api/verify-captcha", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: captchaToken }),
+        body: JSON.stringify({ token: captchaToken, purpose: "global-lobby" }),
       });
       const verifyData = await verifyRes.json().catch(() => ({ success: false }));
 

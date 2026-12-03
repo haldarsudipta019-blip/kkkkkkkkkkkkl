@@ -2377,11 +2377,19 @@ async function startServer() {
   app.post("/api/verify-captcha", async (req, res) => {
     try {
       const token = req.body?.token || req.body?.response || "";
+      const purpose = req.body?.purpose === "browser-sync" ? "browser-sync" : "global-lobby";
       if (!token || typeof token !== "string" || !token.trim()) {
         return res.status(400).json({ success: false, error: "Missing reCAPTCHA token" });
       }
 
       const secretKey =
+        (purpose === "global-lobby"
+          ? process.env.RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY ||
+            process.env.RECAPTCHA_GLOBAL_SECRET_KEY ||
+            process.env.VITE_RECAPTCHA_GLOBAL_LOBBY_SECRET_KEY
+          : process.env.RECAPTCHA_BROWSER_SYNC_SECRET_KEY ||
+            process.env.RECAPTCHA_SYNC_SECRET_KEY ||
+            process.env.VITE_RECAPTCHA_BROWSER_SYNC_SECRET_KEY) ||
         process.env.RECAPTCHA_SECRET_KEY ||
         process.env.VITE_RECAPTCHA_SECRET_KEY ||
         "";
