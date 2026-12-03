@@ -4288,7 +4288,7 @@ export default function App() {
           contain: "strict",
         }}
       >
-        <ParticleBackground />
+        <ParticleBackground interactive={route !== "chat"} />
         <div className="absolute inset-0 overflow-hidden pointer-events-none z-0 opacity-40 select-none">
           <div className="absolute top-[10%] left-[12%] w-[420px] h-[420px] rounded-full bg-gradient-to-br from-[#8b5cf6]/10 to-transparent blur-[200px] animate-pulse pointer-events-none select-none animate-duration-[10s]" />
         </div>

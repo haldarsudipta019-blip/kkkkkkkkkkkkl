@@ -78,7 +78,7 @@ function dprCap(role: ParticleRole): number {
   return 1.5;
 }
 
-export const ParticleBackground: React.FC = React.memo(() => {
+export const ParticleBackground: React.FC<{ interactive?: boolean }> = React.memo(({ interactive = true }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -369,8 +369,10 @@ export const ParticleBackground: React.FC = React.memo(() => {
       let lastMoveTime = 0;
       let lastFrameTime = performance.now();
 
+      const canDrag = interactive && isPc;
+
       const onMouseDown = (e: MouseEvent) => {
-        if (!isPc) return; // Strict: Zero mouse-globe manipulation on mobile
+        if (!canDrag) return; // Inner rooms intentionally keep the backdrop fixed
         if (e.button !== 0) return; // Left mouse button only
 
         const target = e.target as HTMLElement | null;
@@ -391,7 +393,7 @@ export const ParticleBackground: React.FC = React.memo(() => {
       };
 
       const onMouseMove = (e: MouseEvent) => {
-        if (!isPc || !isDragging) return;
+        if (!canDrag || !isDragging) return;
 
         const now = performance.now();
         const dx = e.clientX - lastX;
@@ -411,7 +413,7 @@ export const ParticleBackground: React.FC = React.memo(() => {
       };
 
       const onMouseUp = () => {
-        if (!isPc || !isDragging) return;
+        if (!canDrag || !isDragging) return;
         isDragging = false;
         document.body.style.cursor = "";
 
@@ -422,7 +424,7 @@ export const ParticleBackground: React.FC = React.memo(() => {
         }
       };
 
-      if (isPc) {
+      if (canDrag) {
         window.addEventListener("mousedown", onMouseDown, { capture: true, passive: true });
         window.addEventListener("mousemove", onMouseMove, { capture: true, passive: true });
         window.addEventListener("mouseup", onMouseUp, { capture: true, passive: true });
@@ -510,7 +512,7 @@ export const ParticleBackground: React.FC = React.memo(() => {
         cancelAnimationFrame(animFrameId);
         window.removeEventListener("resize", handleResize);
         document.removeEventListener("visibilitychange", onVisibilityChange);
-        if (isPc) {
+        if (canDrag) {
           window.removeEventListener("mousedown", onMouseDown, { capture: true });
           window.removeEventListener("mousemove", onMouseMove, { capture: true });
           window.removeEventListener("mouseup", onMouseUp, { capture: true });
@@ -551,7 +553,7 @@ export const ParticleBackground: React.FC = React.memo(() => {
         window.triggerParticleRipple = undefined;
       };
     }
-  }, []);
+  }, [interactive]);
 
   return (
     <div
