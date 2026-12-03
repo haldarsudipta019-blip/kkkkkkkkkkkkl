@@ -1,4 +1,4 @@
-import { createParticipantToken } from "../../../_middleware";
+import { createParticipantToken } from "../../_middleware";
 
 interface Env {
   DB?: D1Database;
