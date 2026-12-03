@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Terminal, Clock, Users, ArrowRight, AlertCircle, RefreshCw, Shield, Copy, Check, Sparkles } from "lucide-react";
+import { Terminal, Clock, Users, ArrowRight, AlertCircle, RefreshCw, Copy, Check, Sparkles } from "lucide-react";
 import { TurnstileWidget } from "./TurnstileWidget";
 
 interface TerminalGateProps {
@@ -260,37 +260,10 @@ export function TerminalGate({
         </p>
       </div>
 
-      {/* NullState Safety Shield Clearance Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/20 backdrop-blur-md text-xs font-mono">
-        <div className="flex items-center gap-2.5">
-          <Shield className={`w-4 h-4 ${clearance === "under_18_protected" ? "text-amber-400" : "text-cyan-400"}`} />
-          <span className="text-zinc-300">
-            STREAM CLEARANCE:{" "}
-            <strong className={clearance === "under_18_protected" ? "text-amber-300" : "text-cyan-300"}>
-              {clearance === "under_18_protected"
-                ? "[ UNDER 18 // PROTECTED STREAM // POOL: MINOR ]"
-                : "[ 18+ // UNRESTRICTED ACCESS // POOL: ADULT ]"}
-            </strong>
-          </span>
-        </div>
-        {onOpenAgeGate && (
-          <button
-            type="button"
-            onClick={onOpenAgeGate}
-            className="text-[11px] text-cyan-400 hover:text-cyan-200 underline underline-offset-2 font-mono cursor-pointer transition-colors"
-          >
-            Change Stream
-          </button>
-        )}
-      </div>
-
-      {/* LAYER 3: Volatile Intent Matchmaker */}
+      {/* Volatile intent matchmaking controls remain active; the internal layer label is intentionally hidden. */}
       <div className="bg-[#0c1017]/90 border border-cyan-500/30 rounded-xl p-5 sm:p-6 space-y-4 shadow-xl">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <span className="text-[10px] font-mono text-cyan-400 tracking-wider uppercase block">
-              LAYER 3 // VOLATILE INTENT MATCHMAKING
-            </span>
             <h3 className="text-sm font-semibold text-white">
               Instant Pairing ({clearance === "under_18_protected" ? "Minor Queue · Protected" : "Adult Queue · Unfiltered"})
             </h3>
