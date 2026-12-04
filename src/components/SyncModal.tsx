@@ -85,12 +85,10 @@ export function SyncModal({
   // Mode switcher: "host" or "joiner"
   const [mode, setMode] = useState<"host" | "joiner">(initialMode);
 
-  // Host Mode states (optimistically initialized)
+  // Host Mode states. A code is issued only after browser-sync CAPTCHA verification.
   const [pairingCode, setPairingCode] = useState<string>("");
-  const [expiresAt, setExpiresAt] = useState<number>(
-    () => Date.now() + 5 * 60 * 1000
-  );
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(300);
+  const [expiresAt, setExpiresAt] = useState<number>(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
 
   // Joiner Mode state: single active 6-digit input array
@@ -99,13 +97,13 @@ export function SyncModal({
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinSuccess, setJoinSuccess] = useState<boolean>(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaVerified, setCaptchaVerified] = useState(false);
   const [isVerifyingCaptcha, setIsVerifyingCaptcha] = useState(false);
 
   // References & Ref Guards
   const digitInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const timerIntervalRef = useRef<any>(null);
   const hasAutoSubmittedRef = useRef<string>("");
-  const hasInitializedRef = useRef<boolean>(false);
   const captchaRef = useRef<ReCAPTCHA | null>(null);
 
   // Unlink / Change Host handler to reset locked state and reactivate PIN inputs
@@ -193,57 +191,6 @@ export function SyncModal({
     }).catch(() => {});
   }, [deviceId]);
 
-  // Strictly run ONCE on component mount
-  useEffect(() => {
-    if (hasInitializedRef.current) return;
-    hasInitializedRef.current = true;
-
-    const rawCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const cleanCode = rawCode.replace(/\D/g, "");
-    const now = Date.now();
-    const targetExpiresAt = now + 5 * 60 * 1000;
-
-    setPairingCode(cleanCode);
-    setExpiresAt(targetExpiresAt);
-    setRemainingSeconds(300);
-
-    const hostDeviceId =
-      (typeof window !== "undefined" &&
-        window.localStorage &&
-        (localStorage.getItem("phantom_device_id") ||
-          localStorage.getItem("deviceId") ||
-          localStorage.getItem("phantom_device_dna"))) ||
-      deviceId ||
-      getOrInitDeviceId() ||
-      "TR-U9YSR";
-
-    const payload = {
-      hostDeviceId,
-      createdAt: now,
-      expiresAt: targetExpiresAt,
-    };
-
-    saveLocalPairingCache(cleanCode, payload);
-
-    try {
-      const codeRef = ref(db, `pairingCodes/${cleanCode}`);
-      set(codeRef, payload).catch((err) => {
-        console.error("Firebase background write failed:", err);
-      });
-    } catch (err) {
-      console.error("Firebase background write failed:", err);
-    }
-
-    fetch("/api/pairing/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: cleanCode,
-        ...payload,
-      }),
-    }).catch(() => {});
-  }, [deviceId]);
-
   // Sync mode and reload persistent sync flags when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -252,6 +199,12 @@ export function SyncModal({
       setJoinError(null);
       setJoinSuccess(false);
       setCaptchaToken(null);
+      setCaptchaVerified(false);
+      setIsVerifyingCaptcha(false);
+      setPairingCode("");
+      setExpiresAt(0);
+      setRemainingSeconds(0);
+      setCopiedCode(false);
       try {
         captchaRef.current?.reset();
       } catch {}
@@ -295,7 +248,7 @@ export function SyncModal({
 
   // Live 5-minute countdown timer; auto-close modal when timer expires
   useEffect(() => {
-    if (!isOpen || mode !== "host" || !expiresAt) {
+    if (!isOpen || !captchaVerified || mode !== "host" || !expiresAt) {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       return;
     }
@@ -314,12 +267,60 @@ export function SyncModal({
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     };
-  }, [isOpen, mode, expiresAt, onClose]);
+  }, [isOpen, captchaVerified, mode, expiresAt, onClose]);
+
+  const handleCaptchaChange = useCallback(
+    async (token: string | null) => {
+      setCaptchaToken(token);
+      setCaptchaVerified(false);
+      setJoinError(null);
+      setPairingCode("");
+      setExpiresAt(0);
+      setRemainingSeconds(0);
+
+      if (!token) {
+        setIsVerifyingCaptcha(false);
+        return;
+      }
+
+      setIsVerifyingCaptcha(true);
+      try {
+        const captchaResponse = await fetch("/api/verify-captcha", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, purpose: "browser-sync" }),
+        });
+        const captchaData = await captchaResponse.json().catch(() => ({ success: false }));
+        if (!captchaResponse.ok || !captchaData?.success) {
+          throw new Error(captchaData?.error || "Browser-sync reCAPTCHA verification failed.");
+        }
+
+        setCaptchaVerified(true);
+        if (mode === "host") {
+          issueOptimisticCode();
+        }
+      } catch (err) {
+        setCaptchaToken(null);
+        setCaptchaVerified(false);
+        setJoinError(
+          err instanceof Error
+            ? err.message
+            : "Browser-sync reCAPTCHA verification failed. Please try again."
+        );
+        try {
+          captchaRef.current?.reset();
+        } catch {}
+      } finally {
+        setIsVerifyingCaptcha(false);
+      }
+    },
+    [issueOptimisticCode, mode]
+  );
 
   // Copy code helper
   const handleCopyCode = () => {
     if (!pairingCode) return;
-    if (!captchaToken) {
+    if (!captchaToken || !captchaVerified) {
       setJoinError("Complete the browser-sync reCAPTCHA before using the pairing code.");
       return;
     }
@@ -358,7 +359,7 @@ export function SyncModal({
 
       const cleanCode = String(rawCodeToConsume || "").replace(/\D/g, "");
       if (cleanCode.length !== 6 || isConsuming) return;
-      if (!captchaToken) {
+      if (!captchaToken || !captchaVerified) {
         setJoinError("Complete the browser-sync reCAPTCHA before synchronizing.");
         return;
       }
@@ -369,16 +370,6 @@ export function SyncModal({
       hasAutoSubmittedRef.current = cleanCode;
 
       try {
-        const captchaResponse = await fetch("/api/verify-captcha", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: captchaToken, purpose: "browser-sync" }),
-        });
-        const captchaData = await captchaResponse.json().catch(() => ({ success: false }));
-        if (!captchaResponse.ok || !captchaData?.success) {
-          throw new Error(captchaData?.error || "Browser-sync reCAPTCHA verification failed.");
-        }
-
         const hostDeviceId = await consumePairingCode(
           cleanCode,
           (syncedId) => {
@@ -458,7 +449,7 @@ export function SyncModal({
         setIsVerifyingCaptcha(false);
       }
     },
-    [isLocked, isConsuming, isVerifyingCaptcha, captchaToken, updateDeviceId, setDeviceId, onPairSuccess, onClose]
+    [isLocked, isConsuming, isVerifyingCaptcha, captchaToken, captchaVerified, updateDeviceId, setDeviceId, onPairSuccess, onClose]
   );
 
   // Handle typing into any of the 6 individual digit boxes
@@ -653,22 +644,40 @@ export function SyncModal({
               ref={captchaRef}
               sitekey={BROWSER_SYNC_RECAPTCHA_SITEKEY}
               theme="dark"
-              onChange={(token) => {
-                setCaptchaToken(token);
-                setJoinError(null);
-              }}
+              onChange={handleCaptchaChange}
               onExpired={() => {
                 setCaptchaToken(null);
+                setCaptchaVerified(false);
+                setPairingCode("");
+                setExpiresAt(0);
+                setRemainingSeconds(0);
                 setJoinError("Browser-sync reCAPTCHA expired. Please verify again.");
               }}
               onErrored={() => {
                 setCaptchaToken(null);
+                setCaptchaVerified(false);
+                setPairingCode("");
+                setExpiresAt(0);
+                setRemainingSeconds(0);
                 setJoinError("Browser-sync reCAPTCHA failed to load. Please retry.");
               }}
             />
           </div>
+          {isVerifyingCaptcha && (
+            <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-cyan-300">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Verifying browser-sync access...</span>
+            </div>
+          )}
+          {!captchaVerified && !isVerifyingCaptcha && (
+            <p className="text-center text-[11px] text-slate-400 font-sans">
+              Complete the CAPTCHA to unlock the 6-digit pairing code and controls.
+            </p>
+          )}
         </div>
 
+        {captchaVerified && (
+          <>
         {/* Mode Selector Tabs */}
         <div className="grid grid-cols-2 p-1 bg-[#060a12] border border-slate-800 rounded-xl">
           <button
@@ -676,6 +685,9 @@ export function SyncModal({
             onClick={() => {
               setMode("host");
               setJoinError(null);
+              if (captchaVerified && !pairingCode) {
+                issueOptimisticCode();
+              }
             }}
             className={`py-2 px-3 rounded-lg text-xs font-mono font-bold uppercase transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === "host"
@@ -940,6 +952,8 @@ export function SyncModal({
               </button>
             )}
           </div>
+        )}
+          </>
         )}
 
         {/* Security Zero-Log Footer */}
