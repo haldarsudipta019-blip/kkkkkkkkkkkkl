@@ -19,6 +19,7 @@ const ROUTE_PREVIEWS: Record<string, PreviewMetadata> = {
   cookies: { imagePath: "/preview/cookies.png", width: 1200, height: 630, alt: "Phantom Chat Cookies and Local Storage" },
   accessibility: { imagePath: "/preview/accessibility.png", width: 1200, height: 630, alt: "Phantom Chat Accessibility Statement" },
   sync: { imagePath: "/preview/sync-browser.png", width: 1200, height: 630, alt: "Phantom Chat Browser Sync Device Pairing" },
+  globallobby: { imagePath: "/preview/global-lobby.png", width: 1200, height: 630, alt: "Phantom Chat Global Lobby" },
 };
 
 const LANDING_PREVIEW: PreviewMetadata = {
@@ -42,6 +43,7 @@ function hostnameAlias(hostname: string): string | null {
     return firstLabel === "friends" ? "contacts" : firstLabel;
   }
   if (firstLabel === "sync" || firstLabel === "browser-sync") return "sync";
+  if (firstLabel === "globallobby" || firstLabel === "global-lobby") return "globallobby";
   return null;
 }
 
@@ -54,6 +56,7 @@ export function getPreviewMetadata(locationLike?: Pick<Location, "hostname" | "p
   if (path.startsWith("/room/")) return ROOM_PREVIEW;
   if (hostAlias) return ROUTE_PREVIEWS[hostAlias] || LANDING_PREVIEW;
   if (path === "/terminal") return ROUTE_PREVIEWS.terminal;
+  if (path === "/globallobby" || path === "/global-lobby") return ROUTE_PREVIEWS.globallobby;
   if (path === "/trust" || path.startsWith("/trust/")) return ROUTE_PREVIEWS.trust;
   if (path === "/inbox") return ROUTE_PREVIEWS.inbox;
   if (path === "/ideas" || path === "/games") return ROUTE_PREVIEWS.ideas;

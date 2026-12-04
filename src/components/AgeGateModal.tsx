@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { ShieldCheck, ShieldAlert, Lock, Sparkles, X } from "lucide-react";
 
 export type PhantomClearance = "18_unrestricted" | "under_18_protected";
@@ -12,7 +13,7 @@ export interface AgeGateModalProps {
 export function AgeGateModal({ isOpen, onSelectClearance, onCancel }: AgeGateModalProps) {
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -100,6 +101,7 @@ export function AgeGateModal({ isOpen, onSelectClearance, onCancel }: AgeGateMod
         {/* Optional Back / Cancel button */}
         {onCancel && <button type="button" onClick={onCancel} className="text-center text-xs text-slate-500 hover:text-slate-200 transition-colors cursor-pointer py-1">Return to landing page</button>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

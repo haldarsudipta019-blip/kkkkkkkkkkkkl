@@ -310,6 +310,7 @@ const SOCIAL_PREVIEWS: Record<string, SocialPreview> = {
   cookies: { image: "/preview/cookies.png", width: 1200, height: 630, alt: "Phantom Chat Cookies and Local Storage", title: "Cookies & Local Storage // Phantom Chat", description: "Information about browser storage and cookies used by Phantom Chat." },
   accessibility: { image: "/preview/accessibility.png", width: 1200, height: 630, alt: "Phantom Chat Accessibility Statement", title: "Accessibility Statement // Phantom Chat", description: "Accessibility information for Phantom Chat." },
   sync: { image: "/preview/sync-browser.png", width: 1200, height: 630, alt: "Phantom Chat Browser Sync Device Pairing", title: "Browser Sync // Phantom Chat", description: "Pair Phantom Chat across browsers with a temporary six-digit device code." },
+  globallobby: { image: "/preview/global-lobby.png", width: 1200, height: 630, alt: "Phantom Chat Global Lobby", title: "Global Lobby // Phantom Chat", description: "Join the age-gated Phantom Chat global lobby for temporary, account-free community conversations." },
 };
 
 function getSocialPreview(url: URL): SocialPreview {
@@ -320,8 +321,10 @@ function getSocialPreview(url: URL): SocialPreview {
     return { ...LANDING_SOCIAL_PREVIEW, image: "/preview/room-link-preview.png", width: 1200, height: 630, alt: "You are invited to a private Phantom Chat room", title: "Private Room Invitation // Phantom Chat", description: "You have been invited to a private, ephemeral Phantom Chat room." };
   }
   if (hostAlias === "browser-sync" || hostAlias === "sync") return SOCIAL_PREVIEWS.sync;
+  if (hostAlias === "globallobby" || hostAlias === "global-lobby") return SOCIAL_PREVIEWS.globallobby;
   if (SOCIAL_PREVIEWS[hostAlias]) return SOCIAL_PREVIEWS[hostAlias];
   if (path === "/terminal") return SOCIAL_PREVIEWS.terminal;
+  if (path === "/globallobby" || path === "/global-lobby") return SOCIAL_PREVIEWS.globallobby;
   if (path === "/trust" || path.startsWith("/trust/")) return SOCIAL_PREVIEWS.trust;
   if (path === "/inbox") return SOCIAL_PREVIEWS.inbox;
   if (path === "/ideas" || path === "/games") return SOCIAL_PREVIEWS.ideas;
