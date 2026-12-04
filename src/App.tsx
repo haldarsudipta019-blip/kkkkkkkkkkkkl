@@ -4853,7 +4853,7 @@ export default function App() {
         </header>
 
         {/* MAIN CENTER FLEXIBLE WORKSPACE DISPLAY */}
-        <main className={`flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center ${route === "gate" ? "bg-[#09090b]/40 backdrop-blur-xs min-h-screen" : "bg-[#020202]/30 backdrop-blur-sm"}`}>
+        <main className={`flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center ${route === "chat" ? "bg-transparent" : route === "gate" ? "bg-[#09090b]/40 backdrop-blur-xs min-h-screen" : "bg-[#020202]/30 backdrop-blur-sm"}`}>
           
           {/* Gateways form on PC - Single Centered Column */}
           {route === "gate" && (
