@@ -5,7 +5,7 @@ import {
   Menu, ShieldCheck, Zap, LogOut, Radio, Send, Image as ImageIcon, 
   Mic, Square, Sparkles, RefreshCw, AlertCircle, Trash2, Check, Copy, Download,
   ExternalLink, Phone, Database, Play, Pause, CircleStop, Clock,
-  Shield, MessageSquare, Terminal, Film, Heart, MessageCircle, Share2, Upload, Volume2, VolumeX, Eye,
+  Shield, MessageSquare, Film, Heart, MessageCircle, Share2, Upload, Volume2, VolumeX, Eye,
   Smile, Globe, HelpCircle, Plus, X, Smartphone, Monitor, ArrowLeft, Link, Reply, Mail, Users, Lightbulb, Lock
 } from "lucide-react";
 import { Message, RoomConfig, DBStats, VipCheckResponse, Clip, ClipComment } from "./types";
@@ -4694,8 +4694,8 @@ export default function App() {
             }}
             className="flex items-center gap-2.5 cursor-pointer group select-none"
           >
-            <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center text-cyan-400 group-hover:border-cyan-500/60 transition-colors">
-              <Terminal className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center overflow-hidden group-hover:border-cyan-500/60 transition-colors">
+              <img src="/neon-skull-logo.webp" alt="" aria-hidden="true" className="w-6 h-6 object-contain" />
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-sm text-white tracking-tight">Phantom Chat</span>

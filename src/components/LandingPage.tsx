@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  Terminal,
   Clock,
   ShieldCheck,
   ArrowRight,
@@ -198,8 +197,8 @@ export function LandingPage({
             onClick={onEnter}
             className="flex items-center gap-2.5 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg"
           >
-            <div className="w-9 h-9 rounded-lg bg-cyan-950/50 border border-cyan-800/50 flex items-center justify-center text-cyan-400 group-hover:border-cyan-400/60 transition-colors">
-              <Terminal className="w-4 h-4 text-cyan-400" />
+            <div className="w-9 h-9 rounded-lg bg-cyan-950/50 border border-cyan-800/50 flex items-center justify-center overflow-hidden group-hover:border-cyan-400/60 transition-colors">
+              <img src="/neon-skull-logo.webp" alt="" aria-hidden="true" className="w-7 h-7 object-contain" />
             </div>
             <span className="font-mono font-bold text-sm sm:text-base tracking-wider text-white">
               PHANTOM CHAT
@@ -247,8 +246,8 @@ export function LandingPage({
         <section className="flex flex-col items-center text-center mt-4 mb-20 sm:mb-24 max-w-3xl mx-auto">
           {/* Brand icon */}
           <div className="mb-5 flex justify-center text-cyan-400">
-            <div className="w-16 h-16 rounded-2xl bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center">
-              <Terminal className="w-8 h-8 text-cyan-400" />
+            <div className="w-16 h-16 rounded-2xl bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center overflow-hidden shadow-[0_0_28px_rgba(34,211,238,0.14)]">
+              <img src="/neon-skull-logo.webp" alt="Phantom Chat neon skull" className="w-12 h-12 object-contain" />
             </div>
           </div>
 

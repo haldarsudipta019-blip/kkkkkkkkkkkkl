@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Terminal, Smartphone, Copy, Check } from "lucide-react";
+import { Smartphone, Copy, Check } from "lucide-react";
 
 export interface HeaderProps {
   deviceId: string;
@@ -100,8 +100,8 @@ export function Header({
         }}
         className="flex items-center gap-2.5 cursor-pointer group select-none"
       >
-        <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center text-cyan-400 group-hover:border-cyan-500/60 transition-colors">
-          <Terminal className="w-4 h-4" />
+        <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-800/40 flex items-center justify-center overflow-hidden group-hover:border-cyan-500/60 transition-colors">
+          <img src="/neon-skull-logo.webp" alt="" aria-hidden="true" className="w-6 h-6 object-contain" />
         </div>
         <div className="flex flex-col">
           <span className="font-bold text-sm text-white tracking-tight">Phantom Chat</span>
