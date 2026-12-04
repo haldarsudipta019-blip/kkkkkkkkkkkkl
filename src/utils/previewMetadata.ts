@@ -21,9 +21,9 @@ const ROUTE_PREVIEWS: Record<string, PreviewMetadata> = {
 };
 
 const LANDING_PREVIEW: PreviewMetadata = {
-  imagePath: "/preview/landing-page.png",
-  width: 2560,
-  height: 1440,
+  imagePath: "/preview/landing-page.png?v=2",
+  width: 1200,
+  height: 675,
   alt: "Phantom Chat instant anonymous rooms that self-destruct",
 };
 

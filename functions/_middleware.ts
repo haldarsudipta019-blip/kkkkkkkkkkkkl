@@ -288,9 +288,9 @@ interface SocialPreview {
 }
 
 const LANDING_SOCIAL_PREVIEW: SocialPreview = {
-  image: "/preview/landing-page.png",
-  width: 2560,
-  height: 1440,
+  image: "/preview/landing-page.png?v=2",
+  width: 1200,
+  height: 675,
   alt: "Phantom Chat instant anonymous rooms that self-destruct",
   title: "Phantom Chat // Identity-Less Ephemeral Messaging Terminal",
   description: "Phantom Chat is a free account-free ephemeral messaging terminal. No accounts, no phone numbers, and no advertising profile required.",
