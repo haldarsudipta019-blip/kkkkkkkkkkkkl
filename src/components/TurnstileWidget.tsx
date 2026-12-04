@@ -23,6 +23,7 @@ export function TurnstileWidget({
   const [widgetStatus, setWidgetStatus] = useState<"loading" | "ready" | "verified" | "error" | "expired">("loading");
   const [statusMessage, setStatusMessage] = useState<string>("Initializing security verification...");
   const [retryCount, setRetryCount] = useState(0);
+  const lastErrorCodeRef = useRef<string | null>(null);
 
   // Keep callbacks in refs to avoid re-triggering effect on callback changes
   const callbacksRef = useRef({ onVerify, onError, onExpire });
@@ -63,11 +64,23 @@ export function TurnstileWidget({
 
   useEffect(() => {
     let isMounted = true;
-    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || "0x4AAAAAAFMvFeDbeZwa4_ek";
+    // The site key is public. Keep the existing fallback for deployments that
+    // do not inject VITE_TURNSTILE_SITE_KEY at build time; never use a secret
+    // key in client code.
+    const siteKey = String(import.meta.env.VITE_TURNSTILE_SITE_KEY || "0x4AAAAAAFMvFeDbeZwa4_ek").trim();
     const win = window as any;
 
     setWidgetStatus("loading");
     setStatusMessage("Loading security verification...");
+
+    if (!siteKey) {
+      setWidgetStatus("error");
+      setStatusMessage("Security verification is not configured for this deployment.");
+      callbacksRef.current.onError("Turnstile site key is not configured. Add VITE_TURNSTILE_SITE_KEY to the production build environment.");
+      return () => {
+        isMounted = false;
+      };
+    }
 
     const renderWidget = () => {
       if (!isMounted || !containerRef.current) return;
@@ -104,18 +117,22 @@ export function TurnstileWidget({
             },
             "error-callback": (errCode?: string) => {
               if (isMounted) {
+                lastErrorCodeRef.current = errCode || null;
                 setWidgetStatus("error");
-                setStatusMessage("Verification encountered an issue. Automatically resetting...");
-                if (widgetIdRef.current && win.turnstile) {
-                  try {
-                    win.turnstile.reset(widgetIdRef.current);
-                    setWidgetStatus("ready");
-                    setStatusMessage("Please complete the verification check.");
-                  } catch (e) {}
-                }
-                setRetryCount((prev) => prev + 1);
+                const isClockOrCacheError = errCode === "200100";
+                setStatusMessage(
+                  isClockOrCacheError
+                    ? "Verification could not start because the challenge was cached or your device clock is incorrect. Refresh and try again."
+                    : "Verification encountered an issue. Please retry."
+                );
                 if (callbacksRef.current.onError) {
-                  callbacksRef.current.onError(errCode ? `Verification challenge error: ${errCode}` : "Verification failed");
+                  callbacksRef.current.onError(
+                    isClockOrCacheError
+                      ? "Verification challenge error: 200100. Refresh the page and check that your device date and time are set automatically."
+                      : errCode
+                        ? `Verification challenge error: ${errCode}`
+                        : "Verification failed"
+                  );
                 }
               }
             },
@@ -188,6 +205,12 @@ export function TurnstileWidget({
   }, [retryCount]);
 
   const handleManualRetry = () => {
+    if (lastErrorCodeRef.current === "200100") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("turnstile_retry", String(Date.now()));
+      window.location.replace(url.toString());
+      return;
+    }
     if (widgetIdRef.current && (window as any).turnstile) {
       try {
         (window as any).turnstile.reset(widgetIdRef.current);
