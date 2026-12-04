@@ -1059,21 +1059,23 @@ export default function App() {
     (async () => {
       decryptedCacheRef.current.clear();
 
-      if (!activeRoom?.roomCode || !roomSecretKey || !deviceKeys) {
-        derivedRoomKeysRef.current = null;
-        if (nullstateSessionRef.current && !isSessionClosed(nullstateSessionRef.current)) {
-          closeSession(nullstateSessionRef.current);
-        }
-        if (isMounted) {
-          setNullstateSession(null);
-          nullstateSessionRef.current = null;
-        }
-        return;
-      }
-
-      // Close previous session if any
+      // Invalidate the previous session synchronously before deriving the new
+      // room key. React state updates are asynchronous; without clearing the
+      // ref here, a fast first message after navigation could be encrypted by
+      // the previous room session while roomSecretKeyRef already held the new
+      // room's secret.
+      derivedRoomKeysRef.current = null;
       if (nullstateSessionRef.current && !isSessionClosed(nullstateSessionRef.current)) {
         closeSession(nullstateSessionRef.current);
+      }
+      nullstateSessionRef.current = null;
+      if (isMounted) setNullstateSession(null);
+
+      if (!activeRoom?.roomCode || !roomSecretKey || !deviceKeys) {
+        if (isMounted) {
+          setMissingKeyError(null);
+        }
+        return;
       }
 
       try {
