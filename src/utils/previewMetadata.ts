@@ -6,6 +6,7 @@ export interface PreviewMetadata {
 }
 
 const ROUTE_PREVIEWS: Record<string, PreviewMetadata> = {
+  terminal: { imagePath: "/preview/terminal.png", width: 1200, height: 630, alt: "Phantom Chat secure ephemeral terminal" },
   inbox: { imagePath: "/preview/inbox.png", width: 1200, height: 630, alt: "Phantom Chat Transmission Inbox" },
   ideas: { imagePath: "/preview/ideas.png", width: 1200, height: 630, alt: "Phantom Chat Ideas and Proposals" },
   contacts: { imagePath: "/preview/contacts.png", width: 1200, height: 630, alt: "Phantom Chat Verified Contacts" },
@@ -52,6 +53,7 @@ export function getPreviewMetadata(locationLike?: Pick<Location, "hostname" | "p
 
   if (path.startsWith("/room/")) return ROOM_PREVIEW;
   if (hostAlias) return ROUTE_PREVIEWS[hostAlias] || LANDING_PREVIEW;
+  if (path === "/terminal") return ROUTE_PREVIEWS.terminal;
   if (path === "/trust" || path.startsWith("/trust/")) return ROUTE_PREVIEWS.trust;
   if (path === "/inbox") return ROUTE_PREVIEWS.inbox;
   if (path === "/ideas" || path === "/games") return ROUTE_PREVIEWS.ideas;

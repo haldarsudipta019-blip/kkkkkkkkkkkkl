@@ -297,6 +297,7 @@ const LANDING_SOCIAL_PREVIEW: SocialPreview = {
 };
 
 const SOCIAL_PREVIEWS: Record<string, SocialPreview> = {
+  terminal: { image: "/preview/terminal.png", width: 1200, height: 630, alt: "Phantom Chat secure ephemeral terminal", title: "Secure Terminal Room // Phantom Chat", description: "Create or join encrypted temporary chat rooms with browser-side cryptography, ephemeral room design, and no account requirement on Phantom Chat." },
   inbox: { image: "/preview/inbox.png", width: 1200, height: 630, alt: "Phantom Chat Transmission Inbox", title: "Secure Transmission Inbox // Phantom Chat", description: "Encrypted peer-to-peer transmission inbox and handshake requests." },
   ideas: { image: "/preview/ideas.png", width: 1200, height: 630, alt: "Phantom Chat Ideas and Proposals", title: "Ideas Board & Protocol Council // Phantom Chat", description: "Anonymous community proposal board and feature-priority voting council." },
   contacts: { image: "/preview/contacts.png", width: 1200, height: 630, alt: "Phantom Chat Verified Contacts", title: "Secure Contacts & Peer Handshakes // Phantom Chat", description: "Manage verified peer handshakes and direct secure room connections." },
@@ -320,6 +321,7 @@ function getSocialPreview(url: URL): SocialPreview {
   }
   if (hostAlias === "browser-sync" || hostAlias === "sync") return SOCIAL_PREVIEWS.sync;
   if (SOCIAL_PREVIEWS[hostAlias]) return SOCIAL_PREVIEWS[hostAlias];
+  if (path === "/terminal") return SOCIAL_PREVIEWS.terminal;
   if (path === "/trust" || path.startsWith("/trust/")) return SOCIAL_PREVIEWS.trust;
   if (path === "/inbox") return SOCIAL_PREVIEWS.inbox;
   if (path === "/ideas" || path === "/games") return SOCIAL_PREVIEWS.ideas;
