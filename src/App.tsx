@@ -116,6 +116,7 @@ import {
   extractSecretFromInput,
   type DerivedNullStateRoomKey,
 } from "./utils/crypto";
+import { getPreviewMetadata } from "./utils/previewMetadata";
 import { initFetchInterceptor, connectRoomStream, setParticipantToken } from "./utils/fetchInterceptor";
 import { containsExplicitContent } from "./workers/relay";
 
@@ -440,6 +441,32 @@ export default function App() {
     if (twitterDesc) {
       twitterDesc.setAttribute("content", desc);
     }
+
+    const preview = getPreviewMetadata(window.location);
+    const absolutePreviewUrl = new URL(preview.imagePath, window.location.origin).href;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute("href", canonicalUrl);
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute("content", canonicalUrl);
+    const twitterUrl = document.querySelector('meta[name="twitter:url"]');
+    if (twitterUrl) twitterUrl.setAttribute("content", canonicalUrl);
+    const ogImage = document.querySelector('meta[property="og:image"]');
+    if (ogImage) ogImage.setAttribute("content", absolutePreviewUrl);
+    const ogSecureImage = document.querySelector('meta[property="og:image:secure_url"]');
+    if (ogSecureImage) ogSecureImage.setAttribute("content", absolutePreviewUrl);
+    const ogImageType = document.querySelector('meta[property="og:image:type"]');
+    if (ogImageType) ogImageType.setAttribute("content", "image/png");
+    const ogImageWidth = document.querySelector('meta[property="og:image:width"]');
+    if (ogImageWidth) ogImageWidth.setAttribute("content", String(preview.width));
+    const ogImageHeight = document.querySelector('meta[property="og:image:height"]');
+    if (ogImageHeight) ogImageHeight.setAttribute("content", String(preview.height));
+    const ogImageAlt = document.querySelector('meta[property="og:image:alt"]');
+    if (ogImageAlt) ogImageAlt.setAttribute("content", preview.alt);
+    const twitterImage = document.querySelector('meta[name="twitter:image"]');
+    if (twitterImage) twitterImage.setAttribute("content", absolutePreviewUrl);
+    const twitterImageAlt = document.querySelector('meta[name="twitter:image:alt"]');
+    if (twitterImageAlt) twitterImageAlt.setAttribute("content", preview.alt);
   }, [route]);
 
   // PWA & Web App Safe Update System

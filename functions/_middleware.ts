@@ -278,6 +278,93 @@ export async function verifyAdminRequest(
   };
 }
 
+interface SocialPreview {
+  image: string;
+  width: number;
+  height: number;
+  alt: string;
+  title: string;
+  description: string;
+}
+
+const LANDING_SOCIAL_PREVIEW: SocialPreview = {
+  image: "/preview/landing-page.png",
+  width: 2560,
+  height: 1440,
+  alt: "Phantom Chat instant anonymous rooms that self-destruct",
+  title: "Phantom Chat // Identity-Less Ephemeral Messaging Terminal",
+  description: "Phantom Chat is a free account-free ephemeral messaging terminal. No accounts, no phone numbers, and no advertising profile required.",
+};
+
+const SOCIAL_PREVIEWS: Record<string, SocialPreview> = {
+  inbox: { image: "/preview/inbox.png", width: 1200, height: 630, alt: "Phantom Chat Transmission Inbox", title: "Secure Transmission Inbox // Phantom Chat", description: "Encrypted peer-to-peer transmission inbox and handshake requests." },
+  ideas: { image: "/preview/ideas.png", width: 1200, height: 630, alt: "Phantom Chat Ideas and Proposals", title: "Ideas Board & Protocol Council // Phantom Chat", description: "Anonymous community proposal board and feature-priority voting council." },
+  contacts: { image: "/preview/contacts.png", width: 1200, height: 630, alt: "Phantom Chat Verified Contacts", title: "Secure Contacts & Peer Handshakes // Phantom Chat", description: "Manage verified peer handshakes and direct secure room connections." },
+  faq: { image: "/preview/faq.png", width: 1200, height: 630, alt: "Phantom Chat Frequently Asked Questions", title: "Frequently Asked Questions // Phantom Chat", description: "Learn how Phantom Chat provides free ephemeral messaging, Device ID pairing, safety controls, and privacy information without accounts." },
+  trust: { image: "/preview/trust.png", width: 1200, height: 630, alt: "Phantom Chat Protocol and Security Transparency", title: "Protocol & Security Transparency // Phantom Chat", description: "Ephemeral room architecture, browser-side cryptography, safety controls, and public security information." },
+  privacy: { image: "/preview/privacy.png", width: 1200, height: 630, alt: "Phantom Chat Privacy Notice", title: "Privacy Notice // Phantom Chat", description: "Privacy information for Phantom Chat, the free ephemeral messaging service." },
+  terms: { image: "/preview/terms.png", width: 1200, height: 630, alt: "Phantom Chat Terms of Service", title: "Terms of Service // Phantom Chat", description: "Terms of service for Phantom Chat, the free ephemeral messaging service." },
+  safety: { image: "/preview/safety.png", width: 1200, height: 630, alt: "Phantom Chat Safety and Child Protection", title: "Safety & Child Protection // Phantom Chat", description: "Safety and child-protection information for Phantom Chat." },
+  security: { image: "/preview/security.png", width: 1200, height: 630, alt: "Phantom Chat Security Overview", title: "Security Overview // Phantom Chat", description: "Browser-side security architecture and operational security information for Phantom Chat." },
+  cookies: { image: "/preview/cookies.png", width: 1200, height: 630, alt: "Phantom Chat Cookies and Local Storage", title: "Cookies & Local Storage // Phantom Chat", description: "Information about browser storage and cookies used by Phantom Chat." },
+  accessibility: { image: "/preview/accessibility.png", width: 1200, height: 630, alt: "Phantom Chat Accessibility Statement", title: "Accessibility Statement // Phantom Chat", description: "Accessibility information for Phantom Chat." },
+  sync: { image: "/preview/sync-browser.png", width: 1200, height: 630, alt: "Phantom Chat Browser Sync Device Pairing", title: "Browser Sync // Phantom Chat", description: "Pair Phantom Chat across browsers with a temporary six-digit device code." },
+};
+
+function getSocialPreview(url: URL): SocialPreview {
+  const path = url.pathname.toLowerCase();
+  const firstLabel = url.hostname.toLowerCase().split(":")[0].split(".")[0];
+  const hostAlias = firstLabel === "friends" ? "contacts" : firstLabel;
+  if (path.startsWith("/room/")) {
+    return { ...LANDING_SOCIAL_PREVIEW, image: "/preview/room-link-preview.png", width: 1200, height: 630, alt: "You are invited to a private Phantom Chat room", title: "Private Room Invitation // Phantom Chat", description: "You have been invited to a private, ephemeral Phantom Chat room." };
+  }
+  if (hostAlias === "browser-sync" || hostAlias === "sync") return SOCIAL_PREVIEWS.sync;
+  if (SOCIAL_PREVIEWS[hostAlias]) return SOCIAL_PREVIEWS[hostAlias];
+  if (path === "/trust" || path.startsWith("/trust/")) return SOCIAL_PREVIEWS.trust;
+  if (path === "/inbox") return SOCIAL_PREVIEWS.inbox;
+  if (path === "/ideas" || path === "/games") return SOCIAL_PREVIEWS.ideas;
+  if (path === "/friends" || path === "/contacts") return SOCIAL_PREVIEWS.contacts;
+  if (path === "/faq") return SOCIAL_PREVIEWS.faq;
+  if (path === "/sync-browser" || path === "/browser-sync") return SOCIAL_PREVIEWS.sync;
+  if (["privacy", "terms", "safety", "security", "cookies", "accessibility"].some((kind) => path === `/${kind}`)) return SOCIAL_PREVIEWS[path.slice(1)];
+  if (path === "/acceptable-use") return SOCIAL_PREVIEWS.safety;
+  return LANDING_SOCIAL_PREVIEW;
+}
+
+function replaceMeta(html: string, selector: RegExp, value: string): string {
+  return html.replace(selector, `$1${value}$2`);
+}
+
+async function rewriteSocialMetadata(response: Response, url: URL): Promise<Response> {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("text/html")) return response;
+  const preview = getSocialPreview(url);
+  const imageUrl = new URL(preview.image, url.origin).href;
+  const pageUrl = `${url.origin}${url.pathname}`;
+  let html = await response.text();
+  html = replaceMeta(html, /(<title>)[^<]*(<\/title>)/i, preview.title);
+  html = replaceMeta(html, /(<meta name="title" content=")[^"]*("\s*\/?>)/i, preview.title);
+  html = replaceMeta(html, /(<meta name="description" content=")[^"]*("\s*\/?>)/i, preview.description);
+  html = replaceMeta(html, /(<link rel="canonical" href=")[^"]*("\s*\/?>)/i, pageUrl);
+  html = replaceMeta(html, /(<meta property="og:url" content=")[^"]*("\s*\/?>)/i, pageUrl);
+  html = replaceMeta(html, /(<meta property="og:title" content=")[^"]*("\s*\/?>)/i, preview.title);
+  html = replaceMeta(html, /(<meta property="og:description" content=")[^"]*("\s*\/?>)/i, preview.description);
+  html = replaceMeta(html, /(<meta property="og:image" content=")[^"]*("\s*\/?>)/i, imageUrl);
+  html = replaceMeta(html, /(<meta property="og:image:secure_url" content=")[^"]*("\s*\/?>)/i, imageUrl);
+  html = replaceMeta(html, /(<meta property="og:image:width" content=")[^"]*("\s*\/?>)/i, String(preview.width));
+  html = replaceMeta(html, /(<meta property="og:image:height" content=")[^"]*("\s*\/?>)/i, String(preview.height));
+  html = replaceMeta(html, /(<meta property="og:image:alt" content=")[^"]*("\s*\/?>)/i, preview.alt);
+  html = replaceMeta(html, /(<meta name="twitter:url" content=")[^"]*("\s*\/?>)/i, pageUrl);
+  html = replaceMeta(html, /(<meta name="twitter:title" content=")[^"]*("\s*\/?>)/i, preview.title);
+  html = replaceMeta(html, /(<meta name="twitter:description" content=")[^"]*("\s*\/?>)/i, preview.description);
+  html = replaceMeta(html, /(<meta name="twitter:image" content=")[^"]*("\s*\/?>)/i, imageUrl);
+  html = replaceMeta(html, /(<meta name="twitter:image:alt" content=")[^"]*("\s*\/?>)/i, preview.alt);
+  const headers = new Headers(response.headers);
+  headers.set("content-type", "text/html; charset=UTF-8");
+  headers.set("Vary", "Host");
+  return new Response(html, { status: response.status, statusText: response.statusText, headers });
+}
+
 export function normalizeAndValidateDna(rawDna: unknown): string | null {
   if (typeof rawDna !== "string") return null;
   const clean = rawDna.trim().toUpperCase();
@@ -438,6 +525,6 @@ export const onRequest: PagesFunction<Env>[] = [
       });
     }
 
-    return context.next();
+    return rewriteSocialMetadata(await context.next(), url);
   },
 ];
