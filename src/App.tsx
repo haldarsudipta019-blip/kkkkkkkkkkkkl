@@ -1207,9 +1207,9 @@ export default function App() {
       if (msg.type === "text") {
         try {
           const control = JSON.parse(plaintext);
-          if (control?.kind === "p2p-file-offer" || control?.kind === "p2p-file-accept") {
+          if (control?.type === "p2p-file-offer" || control?.type === "p2p-file-accept") {
             p2pFields = {
-              p2pKind: control.kind,
+              p2pKind: control.type,
               transferId: typeof control.transferId === "string" ? control.transferId : undefined,
               fileName: typeof control.fileName === "string" ? control.fileName : undefined,
               fileSize: Number(control.fileSize || 0),
@@ -1355,7 +1355,7 @@ export default function App() {
       // This encrypted room event wakes the sender immediately, avoiding an expired D1 signaling row.
       await sendMessagePacket(
         "text",
-        JSON.stringify({ kind: "p2p-file-accept", transferId }),
+        JSON.stringify({ type: "p2p-file-accept", transferId }),
         undefined,
         { p2pKind: "p2p-file-accept", transferId }
       );
@@ -1409,7 +1409,7 @@ export default function App() {
     updateP2PCard(transferId, { role: "sender", status: "waiting", progress: 0 });
     await sendMessagePacket(
       "text",
-      JSON.stringify({ kind: "p2p-file-offer", transferId, fileName: file.name, fileSize: file.size, mimeType: file.type || "application/octet-stream", senderId: myDna }),
+      JSON.stringify({ type: "p2p-file-offer", transferId, fileName: file.name, fileSize: file.size, mimeType: file.type || "application/octet-stream", senderId: myDna }),
       undefined,
       { p2pKind: "p2p-file-offer", transferId, fileName: file.name, fileSize: file.size, mimeType: file.type || "application/octet-stream" }
     );
