@@ -217,6 +217,17 @@ async function pollForDescription(
   throw new Error("Peer signaling timed out. Please retry the transfer.");
 }
 
+async function pollForOffer(transferId: string): Promise<RTCSessionDescriptionInit> {
+  const attempts = 60;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const signal = await fetchSignal(transferId);
+    const offer = parseDescription(signal.offer);
+    if (offer) return offer;
+    await sleep(500);
+  }
+  throw new Error("Peer signaling timed out while waiting for the sender offer. Please retry the transfer.");
+}
+
 function closeQuietly(channel: RTCDataChannel | null, pc: RTCPeerConnection | null): void {
   try {
     channel?.close();
@@ -286,7 +297,6 @@ class TransferSession implements P2PTransferSession {
 
   async waitForOpen(timeoutMs = DATA_CHANNEL_TIMEOUT_MS): Promise<void> {
     if (this.channel?.readyState === "open") return;
-    if (!this.channel) throw new Error("No P2P data channel was initialized.");
     if (!this.openPromise) {
       this.openPromise = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(P2P_NAT_BLOCKED_MESSAGE)), timeoutMs);
@@ -296,6 +306,9 @@ class TransferSession implements P2PTransferSession {
             resolve();
           } else if (!this.closed) {
             setTimeout(check, 50);
+          } else {
+            clearTimeout(timer);
+            reject(new Error("P2P data channel closed before opening."));
           }
         };
         check();
@@ -546,13 +559,26 @@ async function createReceiverAttempt(
 ): Promise<TransferSession> {
   const pc = await createPeerConnection(iceServers);
   const session = new TransferSession(transferId, pc, false, iceServers.length > STUN_SERVERS.length, callbacks);
+  const channelPromise = new Promise<RTCDataChannel>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Data channel open timed out")), 10_000);
+    pc.ondatachannel = (event) => {
+      clearTimeout(timer);
+      resolve(event.channel);
+    };
+  });
   try {
-    pc.ondatachannel = (event) => session.attachChannel(event.channel);
     await pc.setRemoteDescription(offer);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await waitForIceGathering(pc);
     await postSignal(transferId, "answer", pc.localDescription || answer);
+    const channel = await Promise.race([
+      channelPromise,
+      new Promise<RTCDataChannel>((_, reject) => {
+        setTimeout(() => reject(new Error(P2P_NAT_BLOCKED_MESSAGE)), DATA_CHANNEL_TIMEOUT_MS);
+      }),
+    ]);
+    session.attachChannel(channel);
     await session.waitForOpen();
     return session;
   } catch (error) {
@@ -568,7 +594,7 @@ export async function acceptReceiverTransfer(
 ): Promise<P2PTransferSession> {
   const nullStateCrypto = await createNullStateChunkCrypto(transferId);
   const transferCallbacks: P2PTransferConfig = { ...callbacks, ...nullStateCrypto };
-  const incomingOffer = offer || (await pollForDescription(transferId, "offer"));
+  const incomingOffer = offer || (await pollForOffer(transferId));
   try {
     return await createReceiverAttempt(transferId, incomingOffer, STUN_SERVERS, transferCallbacks);
   } catch (firstError) {
