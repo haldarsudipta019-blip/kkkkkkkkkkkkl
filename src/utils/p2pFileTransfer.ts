@@ -1,3 +1,5 @@
+import { deriveRoomKey, normalizeHashKey } from "./crypto";
+
 const SIGNAL_BASE_URL =
   (import.meta.env.VITE_SIGNAL_URL as string | undefined) ||
   "https://phantom-signal.haldarsudipta0195.workers.dev";
@@ -15,8 +17,12 @@ export const SIGNAL_POLL_ATTEMPTS = 45;
 export const ICE_GATHER_TIMEOUT_MS = 2000;
 export const DATA_CHANNEL_TIMEOUT_MS = 5000;
 export const TURN_FILE_SIZE_LIMIT = 50 * 1024 * 1024;
+export const NULLSTATE_CHUNK_IV_LENGTH = 12;
+export const NULLSTATE_GCM_TAG_LENGTH = 16;
 export const P2P_NAT_BLOCKED_MESSAGE =
   "Unable to establish a secure file-transfer connection. Please retry or use room media sharing.";
+export const NULLSTATE_DECRYPTION_FAILED_MESSAGE =
+  "NullState decryption failed: invalid room key or corrupted chunk.";
 
 export interface P2PFileOffer {
   type: "file-offer";
@@ -62,6 +68,11 @@ interface FileMetadata {
   mime: string;
   totalChunks: number;
   usedTurn: boolean;
+}
+
+interface NullStateChunkCrypto {
+  encryptChunk: (plain: ArrayBuffer) => Promise<ArrayBuffer>;
+  decryptChunk: (cipher: ArrayBuffer) => Promise<ArrayBuffer>;
 }
 
 function signalUrl(transferId: string): string {
@@ -119,6 +130,58 @@ function parseDescription(value: string | null): RTCSessionDescriptionInit | nul
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function roomCodeFromTransferId(transferId: string): string {
+  return transferId.startsWith("p2p_") ? transferId.slice(4) : transferId;
+}
+
+function concatBuffers(first: Uint8Array, second: Uint8Array): ArrayBuffer {
+  const combined = new Uint8Array(first.byteLength + second.byteLength);
+  combined.set(first, 0);
+  combined.set(second, first.byteLength);
+  return combined.buffer;
+}
+
+async function createNullStateChunkCrypto(transferId: string): Promise<NullStateChunkCrypto> {
+  const roomCode = roomCodeFromTransferId(transferId);
+  const secretKey = typeof window === "undefined" ? "" : normalizeHashKey(window.location.hash);
+  if (!roomCode || !secretKey) {
+    throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
+  }
+
+  const derived = await deriveRoomKey(roomCode, secretKey);
+  const rawKey = derived.rootKey.slice().buffer;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    rawKey,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"]
+  );
+
+  return {
+    async encryptChunk(plain: ArrayBuffer): Promise<ArrayBuffer> {
+      const iv = crypto.getRandomValues(new Uint8Array(NULLSTATE_CHUNK_IV_LENGTH));
+      const ciphertext = new Uint8Array(
+        await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain)
+      );
+      return concatBuffers(iv, ciphertext);
+    },
+    async decryptChunk(cipher: ArrayBuffer): Promise<ArrayBuffer> {
+      if (cipher.byteLength < NULLSTATE_CHUNK_IV_LENGTH + NULLSTATE_GCM_TAG_LENGTH) {
+        throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
+      }
+      const bytes = new Uint8Array(cipher);
+      const iv = bytes.slice(0, NULLSTATE_CHUNK_IV_LENGTH);
+      const ciphertext = bytes.slice(NULLSTATE_CHUNK_IV_LENGTH);
+      try {
+        return await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+      } catch {
+        throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
+      }
+    },
+  };
 }
 
 async function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
@@ -371,7 +434,7 @@ class TransferSession implements P2PTransferSession {
     try {
       plain = this.callbacks.decryptChunk ? await this.callbacks.decryptChunk(buffer) : buffer;
     } catch {
-      this.callbacks.onError?.("Unable to decrypt an incoming file chunk.");
+      this.callbacks.onError?.(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
       this.close();
       return;
     }
@@ -459,8 +522,10 @@ export async function createSenderTransfer(
   transferId: string,
   callbacks: P2PTransferConfig = {}
 ): Promise<P2PTransferSession> {
+  const nullStateCrypto = await createNullStateChunkCrypto(transferId);
+  const transferCallbacks: P2PTransferConfig = { ...callbacks, ...nullStateCrypto };
   try {
-    return await createSenderAttempt(transferId, STUN_SERVERS, callbacks);
+    return await createSenderAttempt(transferId, STUN_SERVERS, transferCallbacks);
   } catch (firstError) {
     await purgeSignal(transferId);
     let turnServers: RTCIceServer[];
@@ -469,7 +534,7 @@ export async function createSenderTransfer(
     } catch {
       throw firstError;
     }
-    return createSenderAttempt(transferId, [...STUN_SERVERS, ...turnServers], callbacks);
+    return createSenderAttempt(transferId, [...STUN_SERVERS, ...turnServers], transferCallbacks);
   }
 }
 
@@ -501,13 +566,15 @@ export async function acceptReceiverTransfer(
   callbacks: P2PTransferConfig = {},
   offer?: RTCSessionDescriptionInit
 ): Promise<P2PTransferSession> {
+  const nullStateCrypto = await createNullStateChunkCrypto(transferId);
+  const transferCallbacks: P2PTransferConfig = { ...callbacks, ...nullStateCrypto };
   const incomingOffer = offer || (await pollForDescription(transferId, "offer"));
   try {
-    return await createReceiverAttempt(transferId, incomingOffer, STUN_SERVERS, callbacks);
+    return await createReceiverAttempt(transferId, incomingOffer, STUN_SERVERS, transferCallbacks);
   } catch (firstError) {
     await purgeSignal(transferId);
     const turnServers = await getTurnIceServers();
-    return createReceiverAttempt(transferId, incomingOffer, [...STUN_SERVERS, ...turnServers], callbacks).catch(() => {
+    return createReceiverAttempt(transferId, incomingOffer, [...STUN_SERVERS, ...turnServers], transferCallbacks).catch(() => {
       throw firstError;
     });
   }
