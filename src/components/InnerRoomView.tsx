@@ -25,10 +25,8 @@ import {
   Paperclip,
   Smartphone,
   AlertTriangle,
-  RotateCcw,
-  CheckCircle2,
 } from "lucide-react";
-import { Message, RoomConfig } from "../types";
+import { Message, RoomConfig, P2PFileCardState } from "../types";
 import { SwipeableMessage } from "./SwipeableMessage";
 import { MediaMessage } from "./MediaMessage";
 import { MessageItem } from "./MessageItem";
@@ -72,27 +70,9 @@ interface InnerRoomViewProps {
   pusherWarning?: string | null;
   onDismissPusherWarning?: () => void;
   onP2PFileSelected?: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  p2pTransferState?: {
-    role: "sender" | "receiver";
-    fileName: string;
-    fileSize: number;
-    progress: number;
-    status?: "connecting" | "waiting" | "streaming" | "complete" | "error" | "declined";
-    errorMessage?: string;
-    isDirect?: boolean;
-    canRetry?: boolean;
-  } | null;
-  incomingP2POffer?: {
-    transferId: string;
-    senderName: string;
-    fileName: string;
-    fileSize: number;
-    fileType: string;
-  } | null;
-  onAcceptP2POffer?: (transferId: string) => void;
-  onDeclineP2POffer?: (transferId: string) => void;
-  onCancelP2P?: () => void;
-  onRetryP2P?: () => void;
+  p2pCardStates?: Record<string, P2PFileCardState>;
+  onDownloadP2PFile?: (msg: Message) => void;
+  onSaveAgainP2PFile?: (transferId: string) => void;
   isStegoMode?: boolean;
   onToggleStegoMode?: () => void;
   onTriggerPanic?: () => void;
@@ -188,12 +168,9 @@ export function InnerRoomView({
   pusherWarning,
   onDismissPusherWarning,
   onP2PFileSelected,
-  p2pTransferState,
-  incomingP2POffer,
-  onAcceptP2POffer,
-  onDeclineP2POffer,
-  onCancelP2P,
-  onRetryP2P,
+  p2pCardStates,
+  onDownloadP2PFile,
+  onSaveAgainP2PFile,
   isStegoMode = false,
   onToggleStegoMode,
   onTriggerPanic,
@@ -208,7 +185,6 @@ export function InnerRoomView({
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [isAttachmentDrawerOpen, setIsAttachmentDrawerOpen] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const [showP2PConfirm, setShowP2PConfirm] = useState(false);
   const [secretKeyInput, setSecretKeyInput] = useState("");
 
   const requiresSecretKey = roomSecretKey !== undefined && !roomSecretKey.trim();
@@ -781,6 +757,9 @@ export function InnerRoomView({
                   onDeleteMessage={onDeleteMessage}
                   onOpenLightbox={(url) => setLightboxUrl(url)}
                   onImageLoad={handleImageLoad}
+                  p2pCardState={msg.transferId ? p2pCardStates?.[msg.transferId] : undefined}
+                  onDownloadP2PFile={onDownloadP2PFile}
+                  onSaveAgainP2PFile={onSaveAgainP2PFile}
                 />
               </SwipeableMessage>
             );
@@ -874,185 +853,6 @@ export function InnerRoomView({
           MEDIA: {mediaCounter} / {maxMediaLimit} • TIMER: {formatCountdown(remainingSecs)}
         </span>
       </div>
-
-      {/* RECEIVER CONFIRMATION MODAL FOR P2P FILE OFFER */}
-      {incomingP2POffer && (
-        <div className="fixed inset-0 flex items-center justify-center overflow-y-auto z-50 bg-black/80 backdrop-blur-sm p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-[#0a0f1a] border-2 border-cyan-500/80 rounded-2xl p-6 shadow-[0_0_40px_rgba(6,182,212,0.35)] font-mono space-y-5 my-auto">
-            <div className="flex items-center gap-2.5 border-b border-slate-800 pb-3">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/50 flex items-center justify-center text-cyan-400 shrink-0">
-                <Share2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
-                  INCOMING P2P FILE REQUEST
-                </h3>
-                <p className="text-[10px] text-slate-400">
-                  Direct Encrypted WebRTC DataChannel
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 text-xs text-slate-200 leading-relaxed break-all">
-              <span className="text-cyan-400 font-bold">{incomingP2POffer.senderName || "OPERATIVE"}</span>{" "}
-              wants to share{" "}
-              <span className="text-emerald-300 font-bold">{incomingP2POffer.fileName}</span>{" "}
-              <span className="text-slate-400">
-                ({Math.max(0.01, incomingP2POffer.fileSize / (1024 * 1024)).toFixed(2)} MB)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => onDeclineP2POffer?.(incomingP2POffer.transferId)}
-                className="py-2.5 px-4 rounded-xl bg-rose-950/60 hover:bg-rose-900/80 border border-rose-500/60 text-rose-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-              >
-                [DECLINE]
-              </button>
-              <button
-                type="button"
-                onClick={() => onAcceptP2POffer?.(incomingP2POffer.transferId)}
-                className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-[0_0_15px_rgba(16,185,129,0.5)] cursor-pointer"
-              >
-                [ACCEPT]
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* HIGH-TECH P2P LIVE PROGRESS & STATUS OVERLAY */}
-      {p2pTransferState && (
-        <div
-          className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md bg-[#07090e]/95 border rounded-xl p-4 shadow-[0_0_30px_rgba(6,182,212,0.4)] font-mono animate-in fade-in ${
-            p2pTransferState.status === "error"
-              ? "border-rose-500/80 shadow-[0_0_30px_rgba(244,63,94,0.4)]"
-              : p2pTransferState.status === "complete"
-              ? "border-emerald-500/80 shadow-[0_0_30px_rgba(16,185,129,0.4)]"
-              : "border-cyan-500/80"
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-bold mb-2">
-            <span className="flex items-center gap-1.5 min-w-0">
-              {p2pTransferState.status === "connecting" && (
-                <>
-                  <Share2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
-                  <span className="text-cyan-400 truncate">[P2P LINK: CONNECTING SECURE TRANSFER...]</span>
-                </>
-              )}
-              {p2pTransferState.status === "waiting" && (
-                <>
-                  <Share2 className="w-4 h-4 text-cyan-300 animate-pulse shrink-0" />
-                  <span className="text-cyan-300 truncate">
-                    {p2pTransferState.errorMessage?.includes("join")
-                      ? "[P2P WAITING: WAITING FOR THE OTHER PERSON TO JOIN...]"
-                      : "[P2P HANDSHAKE: WAITING FOR PEER ACCEPTANCE...]"}
-                  </span>
-                </>
-              )}
-              {p2pTransferState.status === "streaming" && (
-                <>
-                  <Share2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
-                  <span className="text-emerald-400 truncate">
-                    [P2P {p2pTransferState.role === "sender" ? "SENDING" : "RECEIVING"}: {p2pTransferState.progress}% // SECURE LINK ACTIVE]
-                  </span>
-                </>
-              )}
-              {p2pTransferState.status === "complete" && (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-emerald-400 truncate">[P2P COMPLETE: 100% // TRANSFER VERIFIED]</span>
-                </>
-              )}
-              {p2pTransferState.status === "declined" && (
-                <>
-                  <X className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="text-amber-400 truncate">[P2P TRANSFER DECLINED BY PEER]</span>
-                </>
-              )}
-              {p2pTransferState.status === "error" && (
-                <>
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span className="text-rose-400 truncate">[P2P TRANSFER FAILED]</span>
-                </>
-              )}
-            </span>
-
-            {onCancelP2P && (
-              <button
-                type="button"
-                onClick={onCancelP2P}
-                className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ml-2"
-                title="Dismiss or Cancel P2P Stream"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="text-[11px] text-slate-300 truncate mb-2">
-            <span className="text-cyan-300 font-semibold">
-              {p2pTransferState.role === "sender" ? "FILE" : "INCOMING"}:{" "}
-            </span>
-            <span>{p2pTransferState.fileName}</span>
-            {p2pTransferState.fileSize > 0 && (
-              <span className="text-slate-500 text-[10px] ml-2">
-                ({(p2pTransferState.fileSize / 1024).toFixed(1)} KB)
-              </span>
-            )}
-          </div>
-
-          {/* Error Message Details and Retry Action */}
-          {p2pTransferState.status === "error" || (p2pTransferState.status === "waiting" && p2pTransferState.errorMessage?.includes("join")) ? (
-            <div className="space-y-2.5 pt-1">
-              <p className={`text-[11px] p-2 rounded-lg leading-relaxed ${p2pTransferState.status === "error" ? "text-rose-300 bg-rose-950/40 border border-rose-500/30" : "text-cyan-300 bg-cyan-950/40 border border-cyan-500/30"}`}>
-                {p2pTransferState.errorMessage || "Waiting for peer..."}
-              </p>
-              <div className="flex items-center justify-end gap-2">
-                {p2pTransferState.canRetry && onRetryP2P && (
-                  <button
-                    type="button"
-                    onClick={onRetryP2P}
-                    className="py-1 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{p2pTransferState.status === "waiting" ? "Check Again" : "Retry Transfer"}</span>
-                  </button>
-                )}
-                {onCancelP2P && (
-                  <button
-                    type="button"
-                    onClick={onCancelP2P}
-                    className="py-1 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="w-full h-2.5 bg-slate-900 border border-slate-700 rounded-full overflow-hidden p-0.5">
-              <div
-                className={`h-full rounded-full transition-all duration-200 ${
-                  p2pTransferState.status === "complete"
-                    ? "bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.8)]"
-                    : p2pTransferState.status === "waiting" || p2pTransferState.status === "connecting"
-                    ? "bg-cyan-500 animate-pulse w-full"
-                    : "bg-gradient-to-r from-cyan-500 to-emerald-400 shadow-[0_0_10px_rgba(6,182,212,0.8)]"
-                }`}
-                style={
-                  p2pTransferState.status === "streaming"
-                    ? { width: `${p2pTransferState.progress}%` }
-                    : p2pTransferState.status === "complete"
-                    ? { width: "100%" }
-                    : undefined
-                }
-              />
-            </div>
-          )}
-        </div>
-      )}
 
       {/* WHATSAPP-STYLE SINGLE PILL INPUT BAR */}
       <form
@@ -1252,7 +1052,7 @@ export function InnerRoomView({
                   <button
                     type="button"
                     onClick={() => {
-                      setShowP2PConfirm(true);
+                      p2pFileInputRef.current?.click();
                       setIsAttachmentDrawerOpen(false);
                     }}
                     className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 hover:bg-emerald-950/20 text-left transition-all cursor-pointer group"
@@ -1342,68 +1142,6 @@ export function InnerRoomView({
         </div>
       )}
 
-      {/* Secure File Transfer Experimental Confirmation Modal */}
-      {showP2PConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="p2p-experimental-heading"
-          className="fixed inset-0 flex items-center justify-center overflow-y-auto z-50 bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowP2PConfirm(false);
-            }
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-sm sm:max-w-md glass-card-border border border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl text-left space-y-4 my-auto font-sans"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-emerald-400" />
-                <h3 id="p2p-experimental-heading" className="text-base font-semibold text-white">
-                  Experimental P2P Transfer
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowP2PConfirm(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-800 transition-colors cursor-pointer"
-                aria-label="Close dialog"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-sm text-slate-300 leading-relaxed font-sans">
-              Secure File Transfer is experimental and may fail to connect or
-              complete. Don&rsquo;t use it for important files. If it fails, try
-              standard media sharing instead.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowP2PConfirm(false)}
-                className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs tracking-wider uppercase rounded-lg transition-colors cursor-pointer text-center"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowP2PConfirm(false);
-                  p2pFileInputRef.current?.click();
-                }}
-                className="py-2.5 px-5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs tracking-wider uppercase rounded-lg transition-colors cursor-pointer text-center shadow-lg shadow-emerald-950/40"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

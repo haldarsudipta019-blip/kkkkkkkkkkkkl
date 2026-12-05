@@ -8,7 +8,7 @@ import {
   Shield, MessageSquare, Film, Heart, MessageCircle, Share2, Upload, Volume2, VolumeX, Eye,
   Smile, Globe, HelpCircle, Plus, X, Smartphone, Monitor, ArrowLeft, Link, Reply, Mail, Users, Lightbulb, Lock
 } from "lucide-react";
-import { Message, RoomConfig, DBStats, VipCheckResponse, Clip, ClipComment } from "./types";
+import { Message, RoomConfig, DBStats, VipCheckResponse, Clip, ClipComment, P2PFileCardState } from "./types";
 import { getDeviceDNA, getStoredDeviceDNA } from "./utils/dna";
 import {
   getPersistentDeviceId,
@@ -54,6 +54,7 @@ import {
   acceptReceiverTransfer,
   createSenderTransfer,
   P2PTransferSession,
+  P2PFileOffer,
   P2P_NAT_BLOCKED_MESSAGE,
 } from "./utils/p2pFileTransfer";
 import { ParticleBackground } from "./components/ParticleBackground";
@@ -1202,6 +1203,21 @@ export default function App() {
       }
 
       const plaintext = new TextDecoder().decode(result.plaintext);
+      let p2pFields: Partial<Message> = {};
+      if (msg.type === "text") {
+        try {
+          const control = JSON.parse(plaintext);
+          if (control?.kind === "p2p-file-offer" || control?.kind === "p2p-file-accept") {
+            p2pFields = {
+              p2pKind: control.kind,
+              transferId: typeof control.transferId === "string" ? control.transferId : undefined,
+              fileName: typeof control.fileName === "string" ? control.fileName : undefined,
+              fileSize: Number(control.fileSize || 0),
+              mimeType: typeof control.mimeType === "string" ? control.mimeType : undefined,
+            };
+          }
+        } catch {}
+      }
       const decryptedMsg: Message =
         msg.type === "image" || msg.type === "audio"
           ? {
@@ -1212,7 +1228,8 @@ export default function App() {
             }
           : {
               ...msg,
-              text: plaintext,
+              ...p2pFields,
+              text: p2pFields.p2pKind ? "" : plaintext,
             };
 
       if (msg.id) {
@@ -1270,364 +1287,142 @@ export default function App() {
     }
   }, [nullstateSession, pendingDecryptCount, roomMessages.length]);
 
-  // WebRTC P2P Transfer State
-  const [p2pTransferState, setP2pTransferState] = useState<{
-    role: "sender" | "receiver";
-    fileName: string;
-    fileSize: number;
-    progress: number;
-    status: "connecting" | "waiting" | "streaming" | "complete" | "error" | "declined";
-    errorMessage?: string;
-    isDirect?: boolean;
-    canRetry?: boolean;
-  } | null>(null);
+  // Inline P2P file cards. Files and object URLs remain memory-only for the active room.
+  const [p2pCardStates, setP2pCardStates] = useState<Record<string, P2PFileCardState>>({});
+  const p2pFilesRef = useRef(new Map<string, File>());
+  const p2pSessionsRef = useRef(new Map<string, P2PTransferSession>());
+  const p2pObjectUrlsRef = useRef(new Map<string, string>());
+  const p2pStartedTransfersRef = useRef(new Set<string>());
 
-  const [incomingP2POffer, setIncomingP2POffer] = useState<{
-    transferId: string;
-    senderName: string;
-    fileName: string;
-    fileSize: number;
-    fileType: string;
-  } | null>(null);
-
-  const p2pManagerRef = useRef<P2PTransferSession | null>(null);
-  const lastP2PFileRef = useRef<File | null>(null);
-  const p2pTransferStatusRef = useRef<string | null>(null);
-  p2pTransferStatusRef.current = p2pTransferState?.status || null;
-  const incomingP2POfferRef = useRef(incomingP2POffer);
-  incomingP2POfferRef.current = incomingP2POffer;
-
-  // Poll the standalone HTTP signaling service for one-to-one file transfers.
-  useEffect(() => {
-    if (!activeRoom?.roomCode || !myDna) return;
-
-    const isOneToOne =
-      activeRoom.roomType !== "group" &&
-      activeRoom.roomCode !== "global-lobby" &&
-      (!activeRoom.maxPeers || activeRoom.maxPeers <= 2);
-
-    if (!isOneToOne) return;
-
-    const activeRoomCode = activeRoom.roomCode;
-    const transferId = `p2p_${activeRoomCode}`;
-    let disposed = false;
-
-    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-    const watchForIncomingTransfer = async () => {
-      while (!disposed) {
-        if (p2pTransferStatusRef.current && ["connecting", "waiting", "streaming"].includes(p2pTransferStatusRef.current)) {
-          await wait(500);
-          continue;
-        }
-
-        try {
-          let receiverSession: P2PTransferSession | null = null;
-          const session = await acceptReceiverTransfer(transferId, {
-            onFileComplete: (file, blobUrl) => {
-              const fileUrl = blobUrl || URL.createObjectURL(file);
-              const isImg = file.type.startsWith("image/");
-              const p2pMsg: Message = {
-                id: `p2p_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                roomCode: activeRoomCode,
-                type: isImg ? "image" : "text",
-                senderDna: "P2P_PEER",
-                nickname: "P2P PEER",
-                text: `[P2P FILE RECEIVED: ${file.name}]`,
-                mediaUrl: fileUrl,
-                fileUrl,
-                timestamp: Date.now(),
-              };
-
-              setRoomMessages((prev) => [...prev, p2pMsg]);
-              setP2pTransferState({
-                role: "receiver",
-                fileName: file.name,
-                fileSize: file.size,
-                progress: 100,
-                status: "complete",
-                isDirect: Boolean(receiverSession && !receiverSession.usedTurn),
-              });
-
-              if (!isImg && file.size > 0) {
-                try {
-                  const a = document.createElement("a");
-                  a.href = fileUrl;
-                  a.download = file.name;
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                } catch {}
-              }
-
-              addTerminalLog("P2P", `P2P FILE TRANSFER COMPLETE: ${file.name}`);
-              setTimeout(() => {
-                receiverSession?.close();
-                if (p2pManagerRef.current === receiverSession) p2pManagerRef.current = null;
-                setP2pTransferState(null);
-                setIncomingP2POffer(null);
-              }, 2500);
-            },
-            onProgress: (progress) => {
-              setP2pTransferState((prev) => (prev ? { ...prev, progress, status: "streaming" } : null));
-            },
-            onFileOffer: (fileOffer) => {
-              setP2pTransferState((prev) => ({
-                role: "receiver",
-                fileName: fileOffer.fileName,
-                fileSize: fileOffer.fileSize,
-                progress: prev?.progress || 0,
-                status: "waiting",
-                isDirect: Boolean(receiverSession && !receiverSession.usedTurn),
-              }));
-              setIncomingP2POffer(fileOffer);
-            },
-            onError: (errMsg) => {
-              addTerminalLog("P2P", errMsg || P2P_NAT_BLOCKED_MESSAGE);
-              setP2pTransferState({
-                role: "receiver",
-                fileName: incomingP2POfferRef.current?.fileName || "incoming_file",
-                fileSize: incomingP2POfferRef.current?.fileSize || 0,
-                progress: 0,
-                status: "error",
-                errorMessage: errMsg,
-                canRetry: false,
-              });
-              receiverSession?.close();
-              if (p2pManagerRef.current === receiverSession) p2pManagerRef.current = null;
-            },
-          });
-
-          if (disposed) {
-            session.close();
-            return;
-          }
-          receiverSession = session;
-          p2pManagerRef.current = session;
-          setP2pTransferState({
-            role: "receiver",
-            fileName: "incoming_file",
-            fileSize: 0,
-            progress: 0,
-            status: "connecting",
-            isDirect: !session.usedTurn,
-          });
-
-          while (!disposed && p2pManagerRef.current === session) {
-            await wait(500);
-          }
-        } catch (err: any) {
-          if (disposed) return;
-          const message = err?.message || "";
-          if (message && !message.includes("signaling timed out")) {
-            addTerminalLog("P2P", message);
-          }
-          await wait(1000);
-        }
-      }
-    };
-
-    void watchForIncomingTransfer();
-
-    return () => {
-      disposed = true;
-      if (p2pManagerRef.current) {
-        p2pManagerRef.current.close();
-        p2pManagerRef.current = null;
-      }
-      setIncomingP2POffer(null);
-    };
-  }, [activeRoom?.roomCode, activeRoom?.roomType, myDna]);
-
-  // Peer B accepts incoming file offer over the established data channel.
-  const handleAcceptP2POffer = (transferId: string) => {
-    const session = p2pManagerRef.current;
-    if (!session || !incomingP2POffer) return;
-    session.sendFileResponse(transferId, true);
-    setP2pTransferState((prev) => ({
-      role: "receiver",
-      fileName: incomingP2POffer.fileName,
-      fileSize: incomingP2POffer.fileSize,
-      progress: prev?.progress || 0,
-      status: "streaming",
-      isDirect: !session.usedTurn,
+  const updateP2PCard = (transferId: string, patch: Partial<P2PFileCardState>) => {
+    setP2pCardStates((prev) => ({
+      ...prev,
+      [transferId]: { ...(prev[transferId] || { role: "receiver", status: "waiting", progress: 0 }), ...patch },
     }));
-    setIncomingP2POffer(null);
-    addTerminalLog("P2P", `ACCEPTED FILE TRANSFER: ${incomingP2POffer.fileName}`);
   };
 
-  // Peer B declines the incoming file offer.
-  const handleDeclineP2POffer = (transferId: string) => {
-    const session = p2pManagerRef.current;
-    if (session) {
-      session.sendFileResponse(transferId, false);
-      session.close();
-      p2pManagerRef.current = null;
-    }
-    setIncomingP2POffer(null);
-    setP2pTransferState(null);
-    addTerminalLog("P2P", "DECLINED INCOMING FILE TRANSFER");
-  };
-
-  // Handle file selection on the sender side.
-  const handleP2PFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawFile = e.target.files?.[0];
-    if (!rawFile || !activeRoom) return;
-    e.target.value = "";
-    lastP2PFileRef.current = rawFile;
-
-    const isOneToOne =
-      activeRoom.roomType !== "group" &&
-      activeRoom.roomCode !== "global-lobby" &&
-      (!activeRoom.maxPeers || activeRoom.maxPeers <= 2);
-    if (!isOneToOne) {
-      addTerminalLog("P2P", "TRANSFER REFUSED: Direct file transfer is restricted to private 1-on-1 rooms only.");
-      return;
-    }
-
-    if (p2pTransferState && ["connecting", "waiting", "streaming"].includes(p2pTransferState.status)) {
-      addTerminalLog("P2P", "TRANSFER IN PROGRESS: Please wait for the active transfer to complete or cancel it.");
-      return;
-    }
-
-    const otherParticipants = (activeRoom.participants || []).filter(
-      (p) => p && p.toUpperCase() !== myDna.toUpperCase()
-    );
-    const recipientDna = otherParticipants[0] ||
-      (activeRoom.creatorDna && activeRoom.creatorDna.toUpperCase() !== myDna.toUpperCase()
-        ? activeRoom.creatorDna
-        : undefined);
-
-    if (!recipientDna) {
-      setP2pTransferState({
-        role: "sender",
-        fileName: rawFile.name,
-        fileSize: rawFile.size,
-        progress: 0,
-        status: "waiting",
-        errorMessage: "Waiting for the other person to join this room.",
-        canRetry: true,
-      });
-      addTerminalLog("P2P", "WAITING FOR PEER: File transfer is paused until the second participant joins.");
-      return;
-    }
-
-    if (p2pManagerRef.current) p2pManagerRef.current.close();
-
-    const transferId = `p2p_${activeRoom.roomCode}`;
-    const activeRoomCode = activeRoom.roomCode;
-    let senderSession: P2PTransferSession | null = null;
-    setP2pTransferState({
-      role: "sender",
-      fileName: rawFile.name,
-      fileSize: rawFile.size,
-      progress: 0,
-      status: "connecting",
-      isDirect: false,
-      canRetry: false,
-    });
-    addTerminalLog("P2P", `CONNECTING FILE TRANSFER FOR: ${rawFile.name}`);
-
+  const startSenderP2PTransfer = async (offerMessage: Message) => {
+    const transferId = offerMessage.transferId;
+    const file = transferId ? p2pFilesRef.current.get(transferId) : undefined;
+    if (!transferId || !file || p2pStartedTransfersRef.current.has(transferId)) return;
+    p2pStartedTransfersRef.current.add(transferId);
+    updateP2PCard(transferId, { role: "sender", status: "connecting", progress: 0 });
     try {
-      senderSession = await createSenderTransfer(transferId, {
-        onError: (message) => {
-          addTerminalLog("P2P", message || P2P_NAT_BLOCKED_MESSAGE);
-        },
+      const session = await createSenderTransfer(transferId, {
+        onError: (message) => updateP2PCard(transferId, { status: "error", errorMessage: message || P2P_NAT_BLOCKED_MESSAGE }),
       });
-      p2pManagerRef.current = senderSession;
-
-      setP2pTransferState((prev) => (prev ? { ...prev, status: "waiting", isDirect: !senderSession!.usedTurn } : null));
-      addTerminalLog("P2P", `${senderSession.usedTurn ? "RELAYED" : "DIRECT"} LINK CONFIRMED. WAITING FOR PEER ACCEPTANCE...`);
-
-      const accepted = await senderSession.requestFilePermission({
+      p2pSessionsRef.current.set(transferId, session);
+      updateP2PCard(transferId, { role: "sender", status: "waiting", usedTurn: session.usedTurn });
+      await session.requestFilePermission({
         transferId,
         senderName: nickname || "OPERATIVE",
-        fileName: rawFile.name,
-        fileSize: rawFile.size,
-        fileType: rawFile.type || "application/octet-stream",
+        fileName: file.name,
+        fileSize: file.size,
+        fileType: file.type || "application/octet-stream",
       });
-
-      if (!accepted) {
-        setP2pTransferState({
-          role: "sender",
-          fileName: rawFile.name,
-          fileSize: rawFile.size,
-          progress: 0,
-          status: "declined",
-          errorMessage: "Peer declined the incoming file transfer.",
-          canRetry: true,
-        });
-        senderSession.close();
-        p2pManagerRef.current = null;
-        return;
-      }
-
-      setP2pTransferState((prev) => (prev ? { ...prev, status: "streaming", progress: 0 } : null));
-      await senderSession.sendFile(rawFile, (progress) => {
-        setP2pTransferState((prev) => (prev ? { ...prev, status: "streaming", progress } : null));
-      });
-
-      setP2pTransferState((prev) => (prev ? { ...prev, status: "complete", progress: 100 } : null));
-      addTerminalLog("P2P", `FILE TRANSFER COMPLETE: ${rawFile.name}`);
-
-      const fileUrl = URL.createObjectURL(rawFile);
-      const isImg = rawFile.type.startsWith("image/");
-      const p2pMsg: Message = {
-        id: `p2p_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        roomCode: activeRoomCode,
-        type: isImg ? "image" : "text",
-        senderDna: myDna,
-        nickname: nickname || "OPERATIVE",
-        text: `[P2P FILE SENT: ${rawFile.name}]`,
-        mediaUrl: fileUrl,
-        fileUrl,
-        timestamp: Date.now(),
-      };
-      setRoomMessages((prev) => [...prev, p2pMsg]);
-
+      updateP2PCard(transferId, { status: "streaming", progress: 0 });
+      await session.sendFile(file, (progress) => updateP2PCard(transferId, { status: "streaming", progress }));
+      updateP2PCard(transferId, { status: "complete", progress: 100 });
       setTimeout(() => {
-        senderSession?.close();
-        if (p2pManagerRef.current === senderSession) p2pManagerRef.current = null;
-        setP2pTransferState(null);
+        session.close();
+        p2pSessionsRef.current.delete(transferId);
       }, 2500);
     } catch (err: any) {
-      const errMsg = err?.message || P2P_NAT_BLOCKED_MESSAGE;
-      console.error("P2P File Transfer failed:", err);
-      addTerminalLog("P2P", errMsg);
-      senderSession?.close();
-      if (p2pManagerRef.current === senderSession) p2pManagerRef.current = null;
-      setP2pTransferState({
-        role: "sender",
-        fileName: rawFile.name,
-        fileSize: rawFile.size,
-        progress: 0,
-        status: "error",
-        errorMessage: errMsg,
-        canRetry: true,
-      });
+      p2pStartedTransfersRef.current.delete(transferId);
+      p2pSessionsRef.current.get(transferId)?.close();
+      p2pSessionsRef.current.delete(transferId);
+      updateP2PCard(transferId, { status: "error", errorMessage: err?.message || P2P_NAT_BLOCKED_MESSAGE });
     }
   };
 
-  const handleRetryP2P = () => {
-    if (lastP2PFileRef.current) {
-      const fakeEvent = {
-        target: {
-          files: [lastP2PFileRef.current],
-          value: "",
+  // The encrypted room message is the accept signal. Only then is a fresh SDP offer created.
+  useEffect(() => {
+    for (const message of roomMessages) {
+      if (message.p2pKind === "p2p-file-accept" && message.senderDna !== myDna && message.transferId) {
+        void startSenderP2PTransfer(message);
+      }
+    }
+  }, [roomMessages, myDna]);
+
+  const handleDownloadP2PFile = async (offerMessage: Message) => {
+    const transferId = offerMessage.transferId;
+    if (!transferId || !activeRoom || p2pSessionsRef.current.has(transferId)) return;
+    updateP2PCard(transferId, { role: "receiver", status: "connecting", progress: 0 });
+    try {
+      // This encrypted room event wakes the sender immediately, avoiding an expired D1 signaling row.
+      await sendMessagePacket(
+        "text",
+        JSON.stringify({ kind: "p2p-file-accept", transferId }),
+        undefined,
+        { p2pKind: "p2p-file-accept", transferId }
+      );
+      let receiverSession: P2PTransferSession | null = null;
+      let pendingFileOffer: P2PFileOffer | null = null;
+      const session = await acceptReceiverTransfer(transferId, {
+        onFileOffer: (fileOffer) => {
+          pendingFileOffer = fileOffer;
+          receiverSession?.sendFileResponse(fileOffer.transferId, true);
+          updateP2PCard(transferId, { status: "streaming", progress: 0 });
         },
-      } as any;
-      handleP2PFileSelected(fakeEvent);
+        onProgress: (progress) => updateP2PCard(transferId, { status: "streaming", progress }),
+        onFileComplete: (_file, blobUrl) => {
+          p2pObjectUrlsRef.current.set(transferId, blobUrl);
+          updateP2PCard(transferId, { status: "complete", progress: 100, blobUrl });
+        },
+        onError: (message) => updateP2PCard(transferId, { status: "error", errorMessage: message }),
+      });
+      receiverSession = session;
+      if (pendingFileOffer) session.sendFileResponse(pendingFileOffer.transferId, true);
+      p2pSessionsRef.current.set(transferId, session);
+      updateP2PCard(transferId, { role: "receiver", usedTurn: session.usedTurn });
+    } catch (err: any) {
+      updateP2PCard(transferId, { status: "error", errorMessage: err?.message || P2P_NAT_BLOCKED_MESSAGE });
     }
   };
 
-  const handleCancelP2P = () => {
-    if (p2pManagerRef.current) {
-      p2pManagerRef.current.cancelTransfer();
-      p2pManagerRef.current = null;
-    }
-    setP2pTransferState(null);
-    setIncomingP2POffer(null);
+  const handleSaveAgainP2PFile = (transferId: string) => {
+    const url = p2pObjectUrlsRef.current.get(transferId);
+    const offer = roomMessages.find((message) => message.transferId === transferId && message.p2pKind === "p2p-file-offer");
+    if (!url || !offer) return;
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (offer.fileName || "shared-file").replace(/[\u0000-\u001f<>:"/\\|?*]/g, "_");
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
   };
+
+  const handleP2PFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeRoom) return;
+    const isOneToOne = activeRoom.roomType !== "group" && activeRoom.roomCode !== "global-lobby" && (!activeRoom.maxPeers || activeRoom.maxPeers <= 2);
+    if (!isOneToOne) {
+      addTerminalLog("P2P", "FILE TRANSFER IS AVAILABLE ONLY IN PRIVATE 1-ON-1 ROOMS.");
+      return;
+    }
+    const transferId = crypto.randomUUID();
+    p2pFilesRef.current.set(transferId, file);
+    updateP2PCard(transferId, { role: "sender", status: "waiting", progress: 0 });
+    await sendMessagePacket(
+      "text",
+      JSON.stringify({ kind: "p2p-file-offer", transferId, fileName: file.name, fileSize: file.size, mimeType: file.type || "application/octet-stream", senderId: myDna }),
+      undefined,
+      { p2pKind: "p2p-file-offer", transferId, fileName: file.name, fileSize: file.size, mimeType: file.type || "application/octet-stream" }
+    );
+    addTerminalLog("P2P", `FILE OFFER POSTED: ${file.name}. WAITING FOR RECEIVER DOWNLOAD.`);
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const session of p2pSessionsRef.current.values()) session.close();
+      for (const url of p2pObjectUrlsRef.current.values()) URL.revokeObjectURL(url);
+      p2pSessionsRef.current.clear();
+      p2pObjectUrlsRef.current.clear();
+      p2pFilesRef.current.clear();
+      p2pStartedTransfersRef.current.clear();
+    };
+  }, [activeRoom?.roomCode]);
 
   const [isDecoyActive, setIsDecoyActive] = useState<boolean>(() => isDecoyModeActiveSession());
 
@@ -1644,10 +1439,10 @@ export default function App() {
             unsubscribeRtdbMessagesRef.current = null;
           } catch {}
         }
-        if (p2pManagerRef.current) {
-          p2pManagerRef.current.close();
-          p2pManagerRef.current = null;
-        }
+        for (const session of p2pSessionsRef.current.values()) session.close();
+        for (const url of p2pObjectUrlsRef.current.values()) URL.revokeObjectURL(url);
+        p2pSessionsRef.current.clear();
+        p2pObjectUrlsRef.current.clear();
       },
       onClearKeys: () => {
         setNullstateSession(null);
@@ -2556,10 +2351,10 @@ export default function App() {
               streamEventSourceRef.current = null;
             } catch {}
           }
-          if (p2pManagerRef.current) {
-            p2pManagerRef.current.close();
-            p2pManagerRef.current = null;
-          }
+          for (const session of p2pSessionsRef.current.values()) session.close();
+          for (const url of p2pObjectUrlsRef.current.values()) URL.revokeObjectURL(url);
+          p2pSessionsRef.current.clear();
+          p2pObjectUrlsRef.current.clear();
           setActiveRoom(null);
           setRoomMessages([]);
           setRoomAccessDeniedError("[ ACCESS DENIED // ROOM LOCKED BY HOST ]");
@@ -3093,10 +2888,10 @@ export default function App() {
   const handleExitRoom = () => {
     if (activeRoom?.roomCode) {
     }
-    if (p2pManagerRef.current) {
-      p2pManagerRef.current.close();
-      p2pManagerRef.current = null;
-    }
+    for (const session of p2pSessionsRef.current.values()) session.close();
+    for (const url of p2pObjectUrlsRef.current.values()) URL.revokeObjectURL(url);
+    p2pSessionsRef.current.clear();
+    p2pObjectUrlsRef.current.clear();
     if (streamEventSourceRef.current) {
       streamEventSourceRef.current.close();
       streamEventSourceRef.current = null;
@@ -3749,7 +3544,7 @@ export default function App() {
   };
 
   // General text/media send package dispatch (strictly encrypted; NEVER sends plaintext alongside ciphertext)
-  const sendMessagePacket = async (type: "text" | "image" | "audio", customText?: string, resolvedFileUrl?: string) => {
+  const sendMessagePacket = async (type: "text" | "image" | "audio", customText?: string, resolvedFileUrl?: string, p2pMetadata?: Partial<Message>) => {
     const payloadText = customText !== undefined ? customText : messageText;
     if (type === "text" && (payloadText.trim() === "9999" || payloadText.trim() === "/panic")) {
       setMessageText("");
@@ -3819,6 +3614,7 @@ export default function App() {
       timestamp: nowTs,
       replyTo: replyTo || undefined,
       ...encryptedFields,
+      ...p2pMetadata,
     };
 
     // Outbound network payload NEVER includes plaintext `text`, `mediaUrl`, or `fileUrl` alongside `ciphertext`
@@ -4342,11 +4138,9 @@ export default function App() {
             pusherWarning={pusherWarning}
             onDismissPusherWarning={() => setPusherWarning(null)}
             onP2PFileSelected={handleP2PFileSelected}
-            p2pTransferState={p2pTransferState}
-            incomingP2POffer={incomingP2POffer}
-            onAcceptP2POffer={handleAcceptP2POffer}
-            onDeclineP2POffer={handleDeclineP2POffer}
-            onCancelP2P={handleCancelP2P}
+            p2pCardStates={p2pCardStates}
+            onDownloadP2PFile={handleDownloadP2PFile}
+            onSaveAgainP2PFile={handleSaveAgainP2PFile}
             isStegoMode={isStegoMode}
             onToggleStegoMode={() => setIsStegoMode((prev) => !prev)}
             onTriggerPanic={handleTriggerPanic}
@@ -4815,12 +4609,10 @@ export default function App() {
                   pusherWarning={pusherWarning}
                   onDismissPusherWarning={() => setPusherWarning(null)}
                   onP2PFileSelected={handleP2PFileSelected}
-                  p2pTransferState={p2pTransferState}
-                  incomingP2POffer={incomingP2POffer}
-                  onAcceptP2POffer={handleAcceptP2POffer}
-                  onDeclineP2POffer={handleDeclineP2POffer}
-                  onCancelP2P={handleCancelP2P}
-                  isStegoMode={isStegoMode}
+                  p2pCardStates={p2pCardStates}
+                  onDownloadP2PFile={handleDownloadP2PFile}
+                  onSaveAgainP2PFile={handleSaveAgainP2PFile}
+                                                isStegoMode={isStegoMode}
                   onToggleStegoMode={() => setIsStegoMode((prev) => !prev)}
                   onTriggerPanic={handleTriggerPanic}
                   roomSecretKey={roomSecretKey}

@@ -24,6 +24,20 @@ export interface Message {
   iv?: string;
   clearance?: string;
   pool?: string;
+  p2pKind?: "p2p-file-offer" | "p2p-file-accept";
+  transferId?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+}
+
+export interface P2PFileCardState {
+  role: "sender" | "receiver";
+  status: "waiting" | "connecting" | "streaming" | "complete" | "error";
+  progress: number;
+  usedTurn?: boolean;
+  errorMessage?: string;
+  blobUrl?: string;
 }
 
 export interface VipData {
