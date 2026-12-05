@@ -123,7 +123,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
             <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-700">
               <div className={`h-full transition-all ${fileStatus === "error" ? "bg-rose-500" : fileStatus === "complete" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${fileStatus === "complete" ? 100 : p2pCardState?.progress || 0}%` }} />
             </div>
-            {p2pCardState?.errorMessage && <div className="text-[10px] text-rose-300 font-mono">{p2pCardState.errorMessage}</div>}
+            {fileStatus !== "complete" && p2pCardState?.errorMessage && <div className="text-[10px] text-rose-300 font-mono">{p2pCardState.errorMessage}</div>}
             {!isMine && fileStatus !== "complete" && fileStatus !== "streaming" && fileStatus !== "connecting" && (
               <button type="button" onClick={() => onDownloadP2PFile?.(msg)} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-colors">
                 <Download className="w-3.5 h-3.5" /> Download

@@ -1297,7 +1297,10 @@ export default function App() {
   const updateP2PCard = (transferId: string, patch: Partial<P2PFileCardState>) => {
     setP2pCardStates((prev) => ({
       ...prev,
-      [transferId]: { ...(prev[transferId] || { role: "receiver", status: "waiting", progress: 0 }), ...patch },
+      [transferId]:
+        prev[transferId]?.status === "complete" && patch.status === "error"
+          ? prev[transferId]
+          : { ...(prev[transferId] || { role: "receiver", status: "waiting", progress: 0 }), ...patch },
     }));
   };
 

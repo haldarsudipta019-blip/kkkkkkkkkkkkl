@@ -39,6 +39,7 @@ export interface P2PTransferCallbacks {
   onFileComplete?: (file: File, blobUrl: string) => void;
   onFileOffer?: (offer: P2PFileOffer) => void;
   onChannelOpen?: () => void;
+  onTransferComplete?: () => void;
 }
 
 export interface P2PTransferConfig extends P2PTransferCallbacks {
@@ -251,6 +252,13 @@ class TransferSession implements P2PTransferSession {
   private receivedBuffers: ArrayBuffer[] = [];
   private receivedBytes = 0;
   private receivedChunks = 0;
+  private receiveQueue: Promise<void> = Promise.resolve();
+  private fileAckResolver: (() => void) | null = null;
+  private fileAckRejecter: ((error: Error) => void) | null = null;
+  private fileAckFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private channelOpened = false;
+  private streamingStarted = false;
+  private receiveCompletionStarted = false;
 
   constructor(
     transferId: string,
@@ -268,30 +276,55 @@ class TransferSession implements P2PTransferSession {
       const state = this.pc.iceConnectionState;
       if (state === "connected" || state === "completed") {
         void purgeSignal(this.transferId);
-      } else if (state === "failed" && !this.closed) {
-        this.callbacks.onError?.(P2P_NAT_BLOCKED_MESSAGE);
+      } else if ((state === "disconnected" || state === "failed" || state === "closed") && !this.closed) {
+        this.reportError(P2P_NAT_BLOCKED_MESSAGE, true);
       }
     };
     this.pc.onconnectionstatechange = () => {
-      if (this.pc.connectionState === "failed" && !this.closed) {
-        this.callbacks.onError?.(P2P_NAT_BLOCKED_MESSAGE);
+      const state = this.pc.connectionState;
+      if ((state === "disconnected" || state === "failed" || state === "closed") && !this.closed) {
+        this.reportError(P2P_NAT_BLOCKED_MESSAGE, true);
       }
     };
+  }
+
+  private reportError(message: string, connectionFailure = false): void {
+    if (this.closed) return;
+    if (connectionFailure && (this.channelOpened || this.streamingStarted)) {
+      this.callbacks.onError?.("P2P file transfer connection closed before completion.");
+      return;
+    }
+    this.callbacks.onError?.(message);
   }
 
   attachChannel(channel: RTCDataChannel): void {
     this.channel = channel;
     channel.binaryType = "arraybuffer";
     channel.bufferedAmountLowThreshold = BUFFERED_AMOUNT_LOW_THRESHOLD;
-    channel.onopen = () => this.callbacks.onChannelOpen?.();
-    channel.onerror = () => this.callbacks.onError?.("P2P data channel transmission error.");
+    channel.onopen = () => {
+      this.channelOpened = true;
+      this.callbacks.onChannelOpen?.();
+    };
+    channel.onerror = () => this.reportError("P2P data channel transmission error.", true);
     channel.onclose = () => {
+      if (this.fileAckRejecter) {
+        this.fileAckRejecter(new Error("P2P data channel closed before the receiver acknowledged completion."));
+        this.fileAckResolver = null;
+        this.fileAckRejecter = null;
+      }
       if (!this.closed && this.metadata && this.receivedBytes < this.metadata.size) {
-        this.callbacks.onError?.("P2P data channel closed before file transfer completed.");
+        this.reportError("P2P data channel closed before file transfer completed.");
+      } else if (!this.closed && this.streamingStarted) {
+        this.reportError("P2P data channel closed before file transfer completed.");
       }
     };
     channel.onmessage = (event) => {
-      void this.handleMessage(event.data);
+      if (typeof event.data === "string") {
+        void this.handleMessage(event.data);
+        return;
+      }
+      this.receiveQueue = this.receiveQueue.then(() => this.handleMessage(event.data));
+      void this.receiveQueue.catch(() => undefined);
     };
   }
 
@@ -362,6 +395,7 @@ class TransferSession implements P2PTransferSession {
 
   async sendFile(file: File, onProgress?: (percent: number) => void): Promise<void> {
     await this.waitForOpen();
+    this.streamingStarted = true;
     if (this.usedTurn && file.size > TURN_FILE_SIZE_LIMIT) {
       throw new Error("Strict NAT/VPN detected: relayed transfers are capped at 50 MB.");
     }
@@ -391,6 +425,38 @@ class TransferSession implements P2PTransferSession {
     }
     while (channel.bufferedAmount > 0) await sleep(25);
     if (channel.readyState === "open") channel.send(JSON.stringify({ type: "file-eof" }));
+    await this.waitForFileAck();
+    this.callbacks.onTransferComplete?.();
+    this.close();
+  }
+
+  private waitForFileAck(): Promise<void> {
+    const channel = this.channel;
+    if (!channel || channel.readyState !== "open") return Promise.reject(new Error("P2P data channel is not open."));
+    return new Promise<void>((resolve, reject) => {
+      const finish = () => {
+        if (this.fileAckFallbackTimer) clearTimeout(this.fileAckFallbackTimer);
+        this.fileAckFallbackTimer = null;
+        this.fileAckResolver = null;
+        this.fileAckRejecter = null;
+        resolve();
+      };
+      const beginFallback = () => {
+        if (!this.fileAckFallbackTimer) this.fileAckFallbackTimer = setTimeout(finish, 5000);
+      };
+      const waitForBuffer = () => {
+        if (channel.readyState !== "open") {
+          reject(new Error("P2P data channel closed before the receiver acknowledged completion."));
+        } else if (channel.bufferedAmount === 0) {
+          beginFallback();
+        } else {
+          setTimeout(waitForBuffer, 25);
+        }
+      };
+      this.fileAckResolver = finish;
+      this.fileAckRejecter = reject;
+      waitForBuffer();
+    });
   }
 
   private async handleMessage(data: unknown): Promise<void> {
@@ -407,6 +473,10 @@ class TransferSession implements P2PTransferSession {
           this.offerResolvers.delete(packet.transferId);
           resolver(Boolean(packet.accepted));
         }
+        return;
+      }
+      if (packet.type === "file-ack" && this.isSender) {
+        this.fileAckResolver?.();
         return;
       }
       if (packet.type === "transfer-cancel") {
@@ -429,10 +499,13 @@ class TransferSession implements P2PTransferSession {
         this.receivedBuffers = [];
         this.receivedBytes = 0;
         this.receivedChunks = 0;
+        this.receiveCompletionStarted = false;
+        this.streamingStarted = true;
         this.callbacks.onProgress?.(0);
         return;
       }
       if (packet.type === "file-eof" && !this.isSender) {
+        await this.receiveQueue;
         this.finalizeReceivedFile();
       }
       return;
@@ -447,7 +520,7 @@ class TransferSession implements P2PTransferSession {
     try {
       plain = this.callbacks.decryptChunk ? await this.callbacks.decryptChunk(buffer) : buffer;
     } catch {
-      this.callbacks.onError?.(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
+      this.reportError(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
       this.close();
       return;
     }
@@ -462,24 +535,34 @@ class TransferSession implements P2PTransferSession {
       ))
     );
     this.callbacks.onProgress?.(progress);
+    if (this.receivedBytes >= this.metadata.size) this.finalizeReceivedFile();
   }
 
   private finalizeReceivedFile(): void {
     if (!this.metadata) return;
+    if (this.receiveCompletionStarted) return;
     if (this.receivedBytes !== this.metadata.size) {
-      this.callbacks.onError?.(`Received incomplete file (${this.receivedBytes}/${this.metadata.size} bytes).`);
+      this.reportError(`Received incomplete file (${this.receivedBytes}/${this.metadata.size} bytes).`);
       this.close();
       return;
     }
+    this.receiveCompletionStarted = true;
     const blob = new Blob(this.receivedBuffers, { type: this.metadata.mime });
     const url = URL.createObjectURL(blob);
     const file = new File([blob], this.metadata.name, { type: this.metadata.mime, lastModified: Date.now() });
+    this.callbacks.onTransferComplete?.();
     this.callbacks.onProgress?.(100);
     this.callbacks.onFileComplete?.(file, url);
+    if (this.channel?.readyState === "open") {
+      try {
+        this.channel.send(JSON.stringify({ type: "file-ack" }));
+      } catch {}
+    }
     this.receivedBuffers = [];
     this.metadata = null;
     this.receivedBytes = 0;
     this.receivedChunks = 0;
+    setTimeout(() => this.close(), 250);
   }
 
   cancelTransfer(reason = "P2P transfer was cancelled."): void {
@@ -496,6 +579,10 @@ class TransferSession implements P2PTransferSession {
     this.closed = true;
     for (const resolve of this.offerResolvers.values()) resolve(false);
     this.offerResolvers.clear();
+    if (this.fileAckFallbackTimer) clearTimeout(this.fileAckFallbackTimer);
+    this.fileAckFallbackTimer = null;
+    this.fileAckRejecter = null;
+    this.fileAckResolver = null;
     this.receivedBuffers = [];
     this.metadata = null;
     closeQuietly(this.channel, this.pc);
@@ -535,8 +622,19 @@ export async function createSenderTransfer(
   transferId: string,
   callbacks: P2PTransferConfig = {}
 ): Promise<P2PTransferSession> {
+  let isCompleted = false;
   const nullStateCrypto = await createNullStateChunkCrypto(transferId);
-  const transferCallbacks: P2PTransferConfig = { ...callbacks, ...nullStateCrypto };
+  const transferCallbacks: P2PTransferConfig = {
+    ...callbacks,
+    ...nullStateCrypto,
+    onError: (message) => {
+      if (!isCompleted) callbacks.onError?.(message);
+    },
+    onTransferComplete: () => {
+      isCompleted = true;
+      callbacks.onTransferComplete?.();
+    },
+  };
   try {
     return await createSenderAttempt(transferId, STUN_SERVERS, transferCallbacks);
   } catch (firstError) {
@@ -592,8 +690,19 @@ export async function acceptReceiverTransfer(
   callbacks: P2PTransferConfig = {},
   offer?: RTCSessionDescriptionInit
 ): Promise<P2PTransferSession> {
+  let isCompleted = false;
   const nullStateCrypto = await createNullStateChunkCrypto(transferId);
-  const transferCallbacks: P2PTransferConfig = { ...callbacks, ...nullStateCrypto };
+  const transferCallbacks: P2PTransferConfig = {
+    ...callbacks,
+    ...nullStateCrypto,
+    onError: (message) => {
+      if (!isCompleted) callbacks.onError?.(message);
+    },
+    onTransferComplete: () => {
+      isCompleted = true;
+      callbacks.onTransferComplete?.();
+    },
+  };
   const incomingOffer = offer || (await pollForOffer(transferId));
   try {
     return await createReceiverAttempt(transferId, incomingOffer, STUN_SERVERS, transferCallbacks);
