@@ -938,7 +938,7 @@ export function InnerRoomView({
               {p2pTransferState.status === "connecting" && (
                 <>
                   <Share2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
-                  <span className="text-cyan-400 truncate">[P2P LINK: CONNECTING DIRECT TUNNEL...]</span>
+                  <span className="text-cyan-400 truncate">[P2P LINK: CONNECTING SECURE TRANSFER...]</span>
                 </>
               )}
               {p2pTransferState.status === "waiting" && (
@@ -947,7 +947,7 @@ export function InnerRoomView({
                   <span className="text-cyan-300 truncate">
                     {p2pTransferState.errorMessage?.includes("join")
                       ? "[P2P WAITING: WAITING FOR THE OTHER PERSON TO JOIN...]"
-                      : "[P2P HANDSHAKE: WAITING FOR PEER TO ACCEPT...]"}
+                      : "[P2P HANDSHAKE: WAITING FOR PEER ACCEPTANCE...]"}
                   </span>
                 </>
               )}
@@ -955,26 +955,26 @@ export function InnerRoomView({
                 <>
                   <Share2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
                   <span className="text-emerald-400 truncate">
-                    [P2P {p2pTransferState.role === "sender" ? "SENDING" : "RECEIVING"}: {p2pTransferState.progress}% // DIRECT LINK ACTIVE]
+                    [P2P {p2pTransferState.role === "sender" ? "SENDING" : "RECEIVING"}: {p2pTransferState.progress}% // SECURE LINK ACTIVE]
                   </span>
                 </>
               )}
               {p2pTransferState.status === "complete" && (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-emerald-400 truncate">[P2P COMPLETE: 100% // DIRECT STREAM VERIFIED]</span>
+                  <span className="text-emerald-400 truncate">[P2P COMPLETE: 100% // TRANSFER VERIFIED]</span>
                 </>
               )}
               {p2pTransferState.status === "declined" && (
                 <>
                   <X className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="text-amber-400 truncate">[P2P STREAM DECLINED BY PEER]</span>
+                  <span className="text-amber-400 truncate">[P2P TRANSFER DECLINED BY PEER]</span>
                 </>
               )}
               {p2pTransferState.status === "error" && (
                 <>
                   <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span className="text-rose-400 truncate">[P2P STREAM FAILED]</span>
+                  <span className="text-rose-400 truncate">[P2P TRANSFER FAILED]</span>
                 </>
               )}
             </span>
@@ -1247,7 +1247,7 @@ export function InnerRoomView({
                   </div>
                 </button>
 
-                {/* 4. P2P Direct Share (Strictly 1-on-1 Private Rooms Only) */}
+                {/* 4. Secure File Transfer Share (Strictly 1-on-1 Private Rooms Only) */}
                 {isOneToOne && (
                   <button
                     type="button"
@@ -1263,7 +1263,7 @@ export function InnerRoomView({
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-1">
                         <span className="text-xs font-mono font-bold text-white group-hover:text-emerald-300">
-                          P2P Direct
+                          Secure File Transfer
                         </span>
                         <span className="text-[9px] font-mono font-bold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 px-1.5 py-0.5 rounded">
                           EXPERIMENTAL
@@ -1342,7 +1342,7 @@ export function InnerRoomView({
         </div>
       )}
 
-      {/* P2P Direct Experimental Confirmation Modal */}
+      {/* Secure File Transfer Experimental Confirmation Modal */}
       {showP2PConfirm && (
         <div
           role="dialog"
@@ -1377,7 +1377,7 @@ export function InnerRoomView({
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed font-sans">
-              P2P Direct File Transfer is experimental and may fail to connect or
+              Secure File Transfer is experimental and may fail to connect or
               complete. Don&rsquo;t use it for important files. If it fails, try
               standard media sharing instead.
             </p>
