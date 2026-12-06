@@ -1,5 +1,3 @@
-import { deriveRoomKey, normalizeHashKey } from "./crypto";
-
 const SIGNAL_BASE_URL =
   (import.meta.env.VITE_SIGNAL_URL as string | undefined) ||
   "https://phantom-signal.haldarsudipta0195.workers.dev";
@@ -17,12 +15,8 @@ export const SIGNAL_POLL_ATTEMPTS = 45;
 export const ICE_GATHER_TIMEOUT_MS = 2000;
 export const DATA_CHANNEL_TIMEOUT_MS = 5000;
 export const TURN_FILE_SIZE_LIMIT = 50 * 1024 * 1024;
-export const NULLSTATE_CHUNK_IV_LENGTH = 12;
-export const NULLSTATE_GCM_TAG_LENGTH = 16;
 export const P2P_NAT_BLOCKED_MESSAGE =
   "Unable to establish a secure file-transfer connection. Please retry or use room media sharing.";
-export const NULLSTATE_DECRYPTION_FAILED_MESSAGE =
-  "NullState decryption failed: invalid room key or corrupted chunk.";
 
 export interface P2PFileOffer {
   type: "file-offer";
@@ -43,8 +37,8 @@ export interface P2PTransferCallbacks {
 }
 
 export interface P2PTransferConfig extends P2PTransferCallbacks {
-  encryptChunk?: (plain: ArrayBuffer) => Promise<ArrayBuffer>;
-  decryptChunk?: (cipher: ArrayBuffer) => Promise<ArrayBuffer>;
+  isCompleted?: () => boolean;
+  markCompleted?: () => void;
 }
 
 export interface P2PTransferSession {
@@ -69,11 +63,6 @@ interface FileMetadata {
   mime: string;
   totalChunks: number;
   usedTurn: boolean;
-}
-
-interface NullStateChunkCrypto {
-  encryptChunk: (plain: ArrayBuffer) => Promise<ArrayBuffer>;
-  decryptChunk: (cipher: ArrayBuffer) => Promise<ArrayBuffer>;
 }
 
 function signalUrl(transferId: string): string {
@@ -131,58 +120,6 @@ function parseDescription(value: string | null): RTCSessionDescriptionInit | nul
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function roomCodeFromTransferId(transferId: string): string {
-  return transferId.startsWith("p2p_") ? transferId.slice(4) : transferId;
-}
-
-function concatBuffers(first: Uint8Array, second: Uint8Array): ArrayBuffer {
-  const combined = new Uint8Array(first.byteLength + second.byteLength);
-  combined.set(first, 0);
-  combined.set(second, first.byteLength);
-  return combined.buffer;
-}
-
-async function createNullStateChunkCrypto(transferId: string): Promise<NullStateChunkCrypto> {
-  const roomCode = roomCodeFromTransferId(transferId);
-  const secretKey = typeof window === "undefined" ? "" : normalizeHashKey(window.location.hash);
-  if (!roomCode || !secretKey) {
-    throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
-  }
-
-  const derived = await deriveRoomKey(roomCode, secretKey);
-  const rawKey = derived.rootKey.slice().buffer;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    rawKey,
-    { name: "AES-GCM" },
-    false,
-    ["encrypt", "decrypt"]
-  );
-
-  return {
-    async encryptChunk(plain: ArrayBuffer): Promise<ArrayBuffer> {
-      const iv = crypto.getRandomValues(new Uint8Array(NULLSTATE_CHUNK_IV_LENGTH));
-      const ciphertext = new Uint8Array(
-        await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain)
-      );
-      return concatBuffers(iv, ciphertext);
-    },
-    async decryptChunk(cipher: ArrayBuffer): Promise<ArrayBuffer> {
-      if (cipher.byteLength < NULLSTATE_CHUNK_IV_LENGTH + NULLSTATE_GCM_TAG_LENGTH) {
-        throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
-      }
-      const bytes = new Uint8Array(cipher);
-      const iv = bytes.slice(0, NULLSTATE_CHUNK_IV_LENGTH);
-      const ciphertext = bytes.slice(NULLSTATE_CHUNK_IV_LENGTH);
-      try {
-        return await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-      } catch {
-        throw new Error(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
-      }
-    },
-  };
 }
 
 async function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
@@ -273,6 +210,7 @@ class TransferSession implements P2PTransferSession {
     this.usedTurn = usedTurn;
     this.callbacks = callbacks;
     this.pc.oniceconnectionstatechange = () => {
+      if (this.callbacks.isCompleted?.()) return;
       const state = this.pc.iceConnectionState;
       if (state === "connected" || state === "completed") {
         void purgeSignal(this.transferId);
@@ -281,6 +219,7 @@ class TransferSession implements P2PTransferSession {
       }
     };
     this.pc.onconnectionstatechange = () => {
+      if (this.callbacks.isCompleted?.()) return;
       const state = this.pc.connectionState;
       if ((state === "disconnected" || state === "failed" || state === "closed") && !this.closed) {
         this.reportError(P2P_NAT_BLOCKED_MESSAGE, true);
@@ -305,8 +244,12 @@ class TransferSession implements P2PTransferSession {
       this.channelOpened = true;
       this.callbacks.onChannelOpen?.();
     };
-    channel.onerror = () => this.reportError("P2P data channel transmission error.", true);
+    channel.onerror = () => {
+      if (this.callbacks.isCompleted?.()) return;
+      this.reportError("P2P data channel transmission error.", true);
+    };
     channel.onclose = () => {
+      if (this.callbacks.isCompleted?.()) return;
       if (this.fileAckRejecter) {
         this.fileAckRejecter(new Error("P2P data channel closed before the receiver acknowledged completion."));
         this.fileAckResolver = null;
@@ -414,8 +357,8 @@ class TransferSession implements P2PTransferSession {
     let chunkIndex = 0;
     while (offset < file.size) {
       await this.waitForBufferLow();
-      const plain = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
-      const payload = this.callbacks.encryptChunk ? await this.callbacks.encryptChunk(plain) : plain;
+      const payload = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+      const plain = payload;
       channel.send(payload);
       offset += plain.byteLength;
       chunkIndex += 1;
@@ -425,6 +368,7 @@ class TransferSession implements P2PTransferSession {
     }
     while (channel.bufferedAmount > 0) await sleep(25);
     if (channel.readyState === "open") channel.send(JSON.stringify({ type: "file-eof" }));
+    this.callbacks.markCompleted?.();
     await this.waitForFileAck();
     this.callbacks.onTransferComplete?.();
     this.close();
@@ -442,7 +386,7 @@ class TransferSession implements P2PTransferSession {
         resolve();
       };
       const beginFallback = () => {
-        if (!this.fileAckFallbackTimer) this.fileAckFallbackTimer = setTimeout(finish, 5000);
+        if (!this.fileAckFallbackTimer) this.fileAckFallbackTimer = setTimeout(finish, 3000);
       };
       const waitForBuffer = () => {
         if (channel.readyState !== "open") {
@@ -504,7 +448,7 @@ class TransferSession implements P2PTransferSession {
         this.callbacks.onProgress?.(0);
         return;
       }
-      if (packet.type === "file-eof" && !this.isSender) {
+      if ((packet.type === "file-eof" || packet.type === "eof") && !this.isSender) {
         await this.receiveQueue;
         this.finalizeReceivedFile();
       }
@@ -516,16 +460,8 @@ class TransferSession implements P2PTransferSession {
     else if (ArrayBuffer.isView(data)) buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
     else if (typeof Blob !== "undefined" && data instanceof Blob) buffer = await data.arrayBuffer();
     else return;
-    let plain: ArrayBuffer;
-    try {
-      plain = this.callbacks.decryptChunk ? await this.callbacks.decryptChunk(buffer) : buffer;
-    } catch {
-      this.reportError(NULLSTATE_DECRYPTION_FAILED_MESSAGE);
-      this.close();
-      return;
-    }
-    this.receivedBuffers.push(plain);
-    this.receivedBytes += plain.byteLength;
+    this.receivedBuffers.push(buffer);
+    this.receivedBytes += buffer.byteLength;
     this.receivedChunks += 1;
     const progress = Math.min(
       99,
@@ -541,17 +477,12 @@ class TransferSession implements P2PTransferSession {
   private finalizeReceivedFile(): void {
     if (!this.metadata) return;
     if (this.receiveCompletionStarted) return;
-    if (this.receivedBytes !== this.metadata.size) {
-      this.reportError(`Received incomplete file (${this.receivedBytes}/${this.metadata.size} bytes).`);
-      this.close();
-      return;
-    }
     this.receiveCompletionStarted = true;
     const blob = new Blob(this.receivedBuffers, { type: this.metadata.mime });
     const url = URL.createObjectURL(blob);
     const file = new File([blob], this.metadata.name, { type: this.metadata.mime, lastModified: Date.now() });
-    this.callbacks.onTransferComplete?.();
     this.callbacks.onProgress?.(100);
+    this.callbacks.onTransferComplete?.();
     this.callbacks.onFileComplete?.(file, url);
     if (this.channel?.readyState === "open") {
       try {
@@ -623,10 +554,12 @@ export async function createSenderTransfer(
   callbacks: P2PTransferConfig = {}
 ): Promise<P2PTransferSession> {
   let isCompleted = false;
-  const nullStateCrypto = await createNullStateChunkCrypto(transferId);
   const transferCallbacks: P2PTransferConfig = {
     ...callbacks,
-    ...nullStateCrypto,
+    isCompleted: () => isCompleted,
+    markCompleted: () => {
+      isCompleted = true;
+    },
     onError: (message) => {
       if (!isCompleted) callbacks.onError?.(message);
     },
@@ -691,10 +624,9 @@ export async function acceptReceiverTransfer(
   offer?: RTCSessionDescriptionInit
 ): Promise<P2PTransferSession> {
   let isCompleted = false;
-  const nullStateCrypto = await createNullStateChunkCrypto(transferId);
   const transferCallbacks: P2PTransferConfig = {
     ...callbacks,
-    ...nullStateCrypto,
+    isCompleted: () => isCompleted,
     onError: (message) => {
       if (!isCompleted) callbacks.onError?.(message);
     },

@@ -130,9 +130,14 @@ export const MessageItem: React.FC<MessageItemProps> = ({
               </button>
             )}
             {!isMine && fileStatus === "complete" && p2pCardState?.blobUrl && (
-              <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 font-bold text-xs transition-colors border border-slate-700">
-                <Save className="w-3.5 h-3.5" /> Save Again
-              </button>
+              <div className="space-y-2">
+                <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-colors">
+                  <Save className="w-3.5 h-3.5" /> Save File
+                </button>
+                <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 font-bold text-xs transition-colors border border-slate-700">
+                  <Save className="w-3.5 h-3.5" /> Save Again
+                </button>
+              </div>
             )}
           </div>
         ) : isDecryptionPending ? (
