@@ -71,12 +71,12 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
   return (
     <div
-      className={`flex flex-col max-w-[85%] sm:max-w-[70%] ${
+      className={`flex flex-col max-w-[92%] sm:max-w-[72%] lg:max-w-[64%] ${
         isMine ? "self-end items-end ml-auto" : "self-start items-start mr-auto"
       } relative group animate-in fade-in duration-200 shrink-0 flex-shrink-0`}
     >
       {/* Sender Metadata Tag */}
-      <div className="flex items-center gap-1.5 px-1 mb-1 text-[11px] font-mono text-slate-400">
+      <div className="flex items-center gap-1.5 px-1 mb-0.5 text-[10px] font-mono text-slate-400">
         <span className="text-xs">{msg.gender === "girl" ? "👩" : "👦"}</span>
         <span className={isMine ? "text-cyan-300 font-semibold" : "text-slate-300 font-semibold"}>
           {msg.nickname || "OPERATIVE"}
@@ -91,7 +91,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
       {/* Message Bubble Container */}
       <div
-        className={`rounded-2xl p-3.5 sm:p-4 text-sm font-sans relative backdrop-blur-md transition-all shadow-md min-w-[120px] ${
+        className={`rounded-2xl p-3 sm:p-3.5 text-sm font-sans relative backdrop-blur-md transition-all shadow-md min-w-[120px] ${
           isMine
             ? "bg-cyan-950/30 border border-cyan-500/40 text-cyan-50 shadow-[0_2px_14px_rgba(6,182,212,0.12)]"
             : "bg-[#111624]/90 border border-slate-800/90 text-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.4)]"
@@ -107,20 +107,20 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
         {/* 1. Status Indicator: Decryption Pending */}
         {isP2PFile ? (
-          <div className="min-w-[250px] max-w-sm space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0">
+          <div className="w-full min-w-0 max-w-sm space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0">
                 <FileText className="w-5 h-5 text-cyan-300" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-semibold text-slate-100 truncate" title={displayFileName}>{displayFileName}</div>
-                <div className="text-[11px] text-slate-400 font-mono">{formatFileSize(msg.fileSize || 0)} · {p2pCardState?.usedTurn ? "TURN Relay • 50 MB Max" : "Direct P2P • Unlimited"}</div>
+                <div className="font-semibold text-slate-100 truncate text-[13px]" title={displayFileName}>{displayFileName}</div>
+                <div className="text-[10px] text-slate-400 font-mono truncate">{formatFileSize(msg.fileSize || 0)} · {p2pCardState?.usedTurn ? "TURN Relay • 50 MB Max" : "Direct P2P • Unlimited"}</div>
               </div>
             </div>
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
               <span>{fileStatusLabel}</span><span>{p2pCardState?.progress || 0}%</span>
             </div>
-            <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-700">
+            <div className="h-1 rounded-full bg-slate-900 overflow-hidden border border-slate-700">
               <div className={`h-full transition-all ${fileStatus === "error" ? "bg-rose-500" : fileStatus === "complete" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${fileStatus === "complete" ? 100 : p2pCardState?.progress || 0}%` }} />
             </div>
             {fileStatus !== "complete" && p2pCardState?.errorMessage && <div className="text-[10px] text-rose-300 font-mono">{p2pCardState.errorMessage}</div>}
@@ -163,13 +163,13 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                 <span className="animate-pulse">[NULLSTATE MEDIA RECONSTRUCTION PENDING...]</span>
               </div>
             ) : (
-              <div className="relative group">
+              <div className="relative group max-w-full">
                 <img
                   src={imageSrc}
                   alt="Encrypted media payload"
                   onLoad={onImageLoad}
                   onError={() => setImageError(true)}
-                  className="max-w-xs rounded-lg border border-cyan-500/20 shadow-md object-contain w-full h-auto max-h-[380px] sm:max-h-[460px] cursor-pointer hover:opacity-95 transition-all"
+                  className="max-w-full rounded-lg border border-cyan-500/20 shadow-md object-contain w-full h-auto max-h-[380px] sm:max-h-[460px] cursor-pointer hover:opacity-95 transition-all"
                   onClick={() => onOpenLightbox?.(imageSrc)}
                 />
                 <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded bg-black/80 border border-cyan-500/40 text-[9px] font-mono text-cyan-300 font-semibold backdrop-blur-md flex items-center gap-1 shadow-sm pointer-events-none">
@@ -196,7 +196,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
           </div>
         ) : (
           /* 4. Text Content */
-          <p className="break-all whitespace-pre-wrap leading-relaxed font-mono text-xs sm:text-sm">
+          <p className="break-words whitespace-pre-wrap leading-relaxed font-mono text-xs sm:text-sm">
             {msg.text && msg.text.trim() && msg.text !== "[EMPTY MESSAGE]" ? (
               msg.text
             ) : (
@@ -210,7 +210,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
       </div>
 
       {/* Timestamp & Action Buttons */}
-      <div className="flex items-center gap-2 mt-1 px-1 text-[10px] font-mono text-slate-500 font-medium">
+      <div className="flex items-center gap-2 mt-0.5 px-1 text-[9px] font-mono text-slate-500 font-medium">
         <span>
           {new Date(msg.timestamp || Date.now()).toLocaleTimeString([], {
             hour: "2-digit",

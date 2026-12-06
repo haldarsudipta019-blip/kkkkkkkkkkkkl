@@ -442,14 +442,14 @@ export function InnerRoomView({
       )}
 
       {/* TOP HEADER & ACTION BAR */}
-      <header className="flex-none z-20 px-3 sm:px-6 py-3 sm:py-4 bg-[#070a12]/65 backdrop-blur-xl border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+      <header className="flex-none z-20 px-3 sm:px-5 py-2.5 sm:py-3 bg-[#070a12]/65 backdrop-blur-xl border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
         
         {/* Left Section: Live Pulse Indicator & Room Info */}
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
           <div className="flex flex-col min-w-0">
             
             {/* Live Pulse Indicator */}
-            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono text-slate-400 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono text-slate-400 flex-wrap min-w-0">
               <span className="flex items-center gap-1.5">
                 <span className="relative flex h-2 w-2">
                   <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
@@ -470,7 +470,7 @@ export function InnerRoomView({
                 </span>
               </span>
               <span className="text-slate-600 font-bold" aria-hidden="true">//</span>
-              <span className="text-cyan-400 font-semibold tracking-wider truncate text-[11px] sm:text-xs">
+                <span className="text-cyan-400 font-semibold tracking-wider truncate text-[10px] sm:text-xs">
                 Encrypted channel
               </span>
             </div>
@@ -555,16 +555,16 @@ export function InnerRoomView({
         </div>
 
         {/* Right Section: Modernized Circular Countdown Timer & Exit Button */}
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
           
           {/* Circular Countdown Timer */}
           <div
-            className={`flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border bg-slate-900/70 backdrop-blur-md transition-colors ${
+            className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 rounded-xl border bg-slate-900/70 backdrop-blur-md transition-colors ${
               isNearDecay ? "border-rose-500/60 bg-rose-950/30" : "border-slate-800"
             }`}
             title="Room self-destruct countdown timer"
           >
-            <div className="relative w-8 h-8 flex items-center justify-center">
+            <div className="relative w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center">
               <svg className="w-full h-full transform -rotate-90" viewBox="0 0 44 44">
                 <circle
                   cx="22"
@@ -595,7 +595,7 @@ export function InnerRoomView({
             </div>
             
             <div className="flex flex-col text-left">
-              <span className="text-[9px] font-mono text-slate-500 font-semibold uppercase tracking-wider leading-none">
+              <span className="text-[8px] sm:text-[9px] font-mono text-slate-500 font-semibold uppercase tracking-wider leading-none">
                 Expires in
               </span>
               <span
@@ -614,7 +614,7 @@ export function InnerRoomView({
               type="button"
               onClick={onTriggerPanic}
               title="PANIC MODE: Instantly switch to decoy calculator & hide room session"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/70 border border-rose-500/60 text-rose-300 hover:bg-rose-900 hover:text-white transition-all cursor-pointer text-xs font-mono font-bold shadow-[0_0_10px_rgba(244,63,94,0.3)] animate-pulse"
+            className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-rose-950/70 border border-rose-500/60 text-rose-300 hover:bg-rose-900 hover:text-white transition-all cursor-pointer text-xs font-mono font-bold shadow-[0_0_10px_rgba(244,63,94,0.3)] animate-pulse"
             >
               <Shield className="w-4 h-4 text-rose-400" />
                 <span className="hidden sm:inline">Panic</span>
@@ -626,7 +626,7 @@ export function InnerRoomView({
             type="button"
             onClick={() => setShowLeaveConfirm(true)}
             title="Exit and terminate active session"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:bg-rose-950/40 hover:text-rose-300 hover:border-rose-500/50 transition-all cursor-pointer text-xs font-mono font-semibold"
+            className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:bg-rose-950/40 hover:text-rose-300 hover:border-rose-500/50 transition-all cursor-pointer text-xs font-mono font-semibold"
           >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Leave</span>
@@ -654,7 +654,7 @@ export function InnerRoomView({
       <div
         ref={chatContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 scroll-smooth flex flex-col bg-transparent relative"
+        className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 scroll-smooth flex flex-col bg-transparent relative overscroll-contain"
       >
         <div className="flex-grow" />
 
@@ -847,7 +847,7 @@ export function InnerRoomView({
       )}
 
       {/* LIVE USAGE STATUS BAR */}
-      <div className="px-4 sm:px-6 py-1.5 bg-[#080c14] border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400 font-medium shrink-0">
+      <div className="px-3 sm:px-5 py-1.5 bg-[#080c14] border-t border-slate-800/80 flex items-center justify-between gap-3 text-[10px] sm:text-[11px] font-mono text-slate-400 font-medium shrink-0">
         <span>Private session · ephemeral</span>
         <span className="text-cyan-400 font-semibold tracking-wider">
           MEDIA: {mediaCounter} / {maxMediaLimit} • TIMER: {formatCountdown(remainingSecs)}
@@ -863,7 +863,7 @@ export function InnerRoomView({
           scrollToBottom(true);
           onSendMessage("text");
         }}
-        className="flex-none p-3 z-20 bg-[#070a12]/70 backdrop-blur-xl border-t border-white/[0.08] flex items-center gap-2"
+        className="flex-none px-2.5 sm:px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] z-20 bg-[#070a12]/70 backdrop-blur-xl border-t border-white/[0.08] flex items-center gap-2"
       >
         <input
           type="file"
@@ -881,7 +881,7 @@ export function InnerRoomView({
         />
 
         {/* WhatsApp-Style Solid Single Pill Container */}
-        <div className="flex-1 rounded-full bg-slate-900/95 border border-cyan-500/30 px-3 py-1.5 flex items-center gap-2 shadow-inner focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-500/30 transition-all">
+        <div className="flex-1 min-w-0 min-h-[44px] rounded-full bg-slate-900/95 border border-cyan-500/30 px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 sm:gap-2 shadow-inner focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-500/30 transition-all">
           {/* Left Side: Paperclip Attachment Drawer Trigger */}
           <button
             type="button"
