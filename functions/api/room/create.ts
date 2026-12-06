@@ -88,7 +88,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   try {
     const body: any = await request.json().catch(() => ({}));
     const roomCode = body.roomCode || Math.random().toString(36).substring(2, 8).toUpperCase();
-    const ttlSeconds = body.ttlSeconds || body.timerSeconds || 120;
+    const ttlSeconds = body.ttlSeconds ?? body.timerSeconds ?? 120;
     const isProCreator = true;
     const roomType = body.roomType || body.roomConfig?.roomType || "private";
     const maxPeers = roomType === "group" ? 999999 : 2;
@@ -117,7 +117,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     if (env.ROOM_KV) {
       await env.ROOM_KV.put(`room:${roomCode}`, JSON.stringify(roomPayload), {
-        expirationTtl: ttlSeconds
+        expirationTtl: ttlSeconds > 0 ? ttlSeconds : 10 * 60
       });
     }
 
