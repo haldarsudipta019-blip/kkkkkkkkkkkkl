@@ -76,7 +76,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
       } relative group animate-in fade-in duration-200 shrink-0 flex-shrink-0`}
     >
       {/* Sender Metadata Tag */}
-      <div className="flex items-center gap-1.5 px-1 mb-0.5 text-[10px] font-mono text-slate-400">
+      <div className={`flex items-center gap-1.5 px-1 mb-0.5 text-[10px] font-mono text-slate-400 ${isMine ? "justify-end" : "justify-start"}`}>
         <span className="text-xs">{msg.gender === "girl" ? "👩" : "👦"}</span>
         <span className={isMine ? "text-cyan-300 font-semibold" : "text-slate-300 font-semibold"}>
           {msg.nickname || "OPERATIVE"}
@@ -91,10 +91,10 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
       {/* Message Bubble Container */}
       <div
-        className={`rounded-2xl p-3 sm:p-3.5 text-sm font-sans relative backdrop-blur-md transition-all shadow-md min-w-[120px] ${
+        className={`rounded-[1.25rem] p-3 sm:p-3.5 text-sm font-sans relative backdrop-blur-md transition-all shadow-md min-w-[120px] ${
           isMine
-            ? "bg-cyan-950/30 border border-cyan-500/40 text-cyan-50 shadow-[0_2px_14px_rgba(6,182,212,0.12)]"
-            : "bg-[#111624]/90 border border-slate-800/90 text-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.4)]"
+            ? "rounded-br-md bg-cyan-950/30 border border-cyan-500/40 text-cyan-50 shadow-[0_2px_14px_rgba(6,182,212,0.12)]"
+            : "rounded-bl-md bg-[#111624]/90 border border-slate-800/90 text-slate-100 shadow-[0_2px_14px_rgba(0,0,0,0.4)]"
         }`}
       >
         {/* Reply quote snippet */}
@@ -125,13 +125,13 @@ export const MessageItem: React.FC<MessageItemProps> = ({
             </div>
             {fileStatus !== "complete" && p2pCardState?.errorMessage && <div className="text-[10px] text-rose-300 font-mono">{p2pCardState.errorMessage}</div>}
             {!isMine && fileStatus !== "complete" && fileStatus !== "streaming" && fileStatus !== "connecting" && (
-              <button type="button" onClick={() => onDownloadP2PFile?.(msg)} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-colors">
+              <button type="button" onClick={() => onDownloadP2PFile?.(msg)} className="w-full min-h-10 flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-bold text-xs transition-all">
                 <Download className="w-3.5 h-3.5" /> Download
               </button>
             )}
             {!isMine && fileStatus === "complete" && p2pCardState?.blobUrl && (
               <div className="space-y-2">
-                <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-colors">
+                <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full min-h-10 flex items-center justify-center gap-2 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-bold text-xs transition-all">
                   <Save className="w-3.5 h-3.5" /> Save File
                 </button>
                 <button type="button" onClick={() => onSaveAgainP2PFile?.(msg.transferId || "")} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 font-bold text-xs transition-colors border border-slate-700">

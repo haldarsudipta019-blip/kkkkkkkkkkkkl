@@ -470,15 +470,17 @@ export function InnerRoomView({
                 </span>
               </span>
               <span className="text-slate-600 font-bold" aria-hidden="true">//</span>
-                <span className="text-cyan-400 font-semibold tracking-wider truncate text-[10px] sm:text-xs">
-                Encrypted channel
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/20 bg-cyan-950/20 px-1.5 py-0.5 text-cyan-400 font-semibold tracking-wider truncate text-[9px] sm:text-[10px]">
+                <Shield className="w-3 h-3 shrink-0" />
+                <span>Encrypted channel</span>
               </span>
             </div>
 
             {/* Room ID & Action Buttons */}
             <div className="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
-              <span className="text-xs sm:text-sm font-mono font-bold text-white tracking-widest shrink-0">
-                Room <span className="text-cyan-300">{activeRoom.roomCode}</span>
+              <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-mono font-bold text-white tracking-widest shrink-0">
+                <span className="text-slate-500 text-[9px] tracking-wider">ROOM</span>
+                <span className="text-cyan-300">{activeRoom.roomCode}</span>
               </span>
 
               {/* Single-tap 'COPY ROOM' Button */}
@@ -486,7 +488,7 @@ export function InnerRoomView({
                 type="button"
                 onClick={handleCopyCode}
                 title="Copy 6-digit Room Code"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-mono font-medium transition-colors cursor-pointer ${
                   copiedCode
                     ? "bg-emerald-950/60 border-emerald-500/60 text-emerald-300"
                     : "bg-slate-900/80 border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/50"
@@ -510,7 +512,7 @@ export function InnerRoomView({
                 type="button"
                 onClick={handleNativeShare}
                 title="Share Room Link via Native Share or Clipboard"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-mono font-medium transition-colors cursor-pointer ${
                   copiedLink
                     ? "bg-emerald-950/60 border-emerald-500/60 text-emerald-300"
                     : "bg-slate-900/80 border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/50"
@@ -535,7 +537,7 @@ export function InnerRoomView({
                   type="button"
                   onClick={onToggleRoomLock}
                   title={lockedState ? "Unlock room to allow new participants" : "Lock room to block third-party entry"}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-mono font-semibold transition-colors cursor-pointer ${
                     lockedState
                       ? "bg-rose-950/70 border-rose-500/70 text-rose-300 hover:bg-rose-900/70"
                       : "bg-slate-900/80 border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-500/50"
@@ -545,7 +547,7 @@ export function InnerRoomView({
                   <span>{lockedState ? "Room locked" : "Lock room"}</span>
                 </button>
               ) : lockedState ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-rose-950/60 border-rose-500/60 text-rose-300 text-[11px] font-mono font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-rose-950/60 border-rose-500/60 text-rose-300 text-[10px] font-mono font-semibold">
                   <Lock className="w-3 h-3" />
                   <span>Room locked</span>
                 </span>
@@ -705,19 +707,19 @@ export function InnerRoomView({
             </form>
           </div>
         ) : roomMessages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-8 sm:p-12 text-center max-w-md mx-auto my-auto space-y-3 rounded-2xl border border-dashed border-cyan-500/25 bg-[#0e1320]/60 backdrop-blur-md shrink-0 flex-shrink-0">
-            <div className="w-12 h-12 rounded-full bg-cyan-950/40 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
-              <Radio className="w-6 h-6 animate-pulse" />
+          <div className="flex flex-col items-center justify-center px-5 py-6 sm:px-8 sm:py-8 text-center max-w-md mx-auto my-auto space-y-2.5 rounded-2xl border border-cyan-500/20 bg-[#0e1320]/55 backdrop-blur-md shrink-0 flex-shrink-0 shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
+            <div className="w-10 h-10 rounded-xl bg-cyan-950/40 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+              <Radio className="w-5 h-5 animate-pulse" />
             </div>
             <div className="space-y-1">
               <h3 className="text-sm font-mono font-bold text-cyan-300 tracking-wider">
                 Private room
               </h3>
-              <p className="text-xs text-slate-400 font-mono leading-relaxed">
+              <p className="text-[11px] text-slate-400 font-mono leading-relaxed">
                 Send a message, image, or voice note. Everything is removed when the room expires.
               </p>
             </div>
-            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 pt-1">
+            <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500 pt-1">
               <Shield className="w-3.5 h-3.5 text-cyan-500" />
               <span>Private by design · No account · No logs</span>
             </div>
@@ -847,10 +849,10 @@ export function InnerRoomView({
       )}
 
       {/* LIVE USAGE STATUS BAR */}
-      <div className="px-3 sm:px-5 py-1.5 bg-[#080c14] border-t border-slate-800/80 flex items-center justify-between gap-3 text-[10px] sm:text-[11px] font-mono text-slate-400 font-medium shrink-0">
-        <span>Private session · ephemeral</span>
-        <span className="text-cyan-400 font-semibold tracking-wider">
-          MEDIA: {mediaCounter} / {maxMediaLimit} • TIMER: {formatCountdown(remainingSecs)}
+      <div className="px-3 sm:px-5 py-1.5 bg-[#080c14] border-t border-slate-800/80 flex items-center justify-between gap-3 text-[9px] sm:text-[10px] font-mono text-slate-400 font-medium shrink-0">
+        <span className="truncate">Private session <span className="text-slate-600">·</span> ephemeral</span>
+        <span className="text-cyan-400 font-semibold tracking-wider whitespace-nowrap">
+          MEDIA {mediaCounter}/{maxMediaLimit} <span className="text-slate-600">·</span> {formatCountdown(remainingSecs)}
         </span>
       </div>
 
