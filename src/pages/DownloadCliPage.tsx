@@ -172,15 +172,25 @@ export function DownloadCliPage({ onBack, onOpenTerminal }: DownloadCliPageProps
               </p>
             </div>
           </div>
-          {onOpenTerminal && (
-            <button
-              type="button"
-              onClick={onOpenTerminal}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition-colors hover:bg-cyan-400"
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="https://github.com/phantomxchat-dev/PHANTOMCLI"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-950/30 px-4 text-xs font-bold text-cyan-200 transition-colors hover:border-cyan-300 hover:bg-cyan-900/40 hover:text-white"
             >
-              Open web terminal <ChevronRight className="h-4 w-4" />
-            </button>
-          )}
+              <Download className="h-4 w-4" /> Get phantom.exe from GitHub
+            </a>
+            {onOpenTerminal && (
+              <button
+                type="button"
+                onClick={onOpenTerminal}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition-colors hover:bg-cyan-400"
+              >
+                Open web terminal <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </header>
 
         <section className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -246,6 +256,15 @@ export function DownloadCliPage({ onBack, onOpenTerminal }: DownloadCliPageProps
             </div>
             <h2 className="mt-2 text-xl font-semibold text-white">Add Windows PATH</h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-400">Run these PowerShell commands to make <code className="text-cyan-300">phantom.exe</code> available from any terminal directory.</p>
+            <a
+              href="https://github.com/phantomxchat-dev/PHANTOMCLI"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+            >
+              <Code2 className="h-3.5 w-3.5" /> Open the PHANTOMCLI GitHub repository
+              <ChevronRight className="h-3.5 w-3.5" />
+            </a>
             <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-black/45">
               <pre className="overflow-x-auto p-3 text-[10px] leading-relaxed text-cyan-200"><code>{`New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\\PhantomCLI"
 Move-Item -Path "$env:USERPROFILE\\Downloads\\phantom.exe" -Destination "$env:LOCALAPPDATA\\PhantomCLI\\phantom.exe" -Force
