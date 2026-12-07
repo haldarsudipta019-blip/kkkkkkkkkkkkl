@@ -88,7 +88,6 @@ import FriendsPage from "./components/FriendsPage";
 import { VaultXConsole } from "./components/VaultXConsole";
 import { TurnstileWidget } from "./components/TurnstileWidget";
 import { TerminalGate } from "./components/TerminalGate";
-import { DownloadCliPage } from "./pages/DownloadCliPage";
 import { AgeGateModal, type PhantomClearance } from "./components/AgeGateModal";
 import { NavigationDrawer } from "./components/NavigationDrawer";
 import { UpdateModal } from "./components/UpdateModal";
@@ -275,7 +274,7 @@ export default function App() {
   const contentRevealed = introRevealed || !showIntro;
 
   // Navigation / Routing
-  const [route, setRoute] = useState<"landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | "downloadcli" | LegalPageKind>(() => {
+  const [route, setRoute] = useState<"landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | LegalPageKind>(() => {
     try {
       if (typeof window !== "undefined" && window.location) {
         if (window.location.pathname === "/v8x-99a2-tr" || window.location.hash === "#v8x-99a2-tr") return "v8x-99a2-tr";
@@ -285,7 +284,6 @@ export default function App() {
         }
         if (window.location.pathname === "/inbox") return "inbox";
         if (window.location.pathname === "/friends") return "friends";
-        if (window.location.pathname.toLowerCase() === "/downloadcli") return "downloadcli";
         if (window.location.pathname === "/contacts") {
           window.history.replaceState({}, "", "/friends");
           return "friends";
@@ -418,9 +416,6 @@ export default function App() {
     } else if (route === "friends") {
       title = "Secure Contacts & Peer Handshakes // Phantom Chat";
       desc = "Manage verified peer handshakes and direct secure room connections.";
-    } else if (route === "downloadcli") {
-      title = "Phantom CLI Command Reference // Phantom Chat";
-      desc = "Terminal commands, in-room slash commands, anonymous identity, and web companion guidance for phantom-cli.";
     }
 
     document.title = title;
@@ -2778,7 +2773,7 @@ export default function App() {
 
   // Route URL paths cleanly (keeping room #secretKey purely in window.location.hash)
   const navigateTo = (
-    newRoute: "landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | "downloadcli" | LegalPageKind,
+    newRoute: "landing" | "gate" | "chat" | "v8x-99a2-tr" | "world-chat" | "globallobby" | "faq" | "inbox" | "ideas" | "friends" | "trust" | LegalPageKind,
     optRoomCode?: string,
     optSecretKey?: string
   ) => {
@@ -2805,8 +2800,6 @@ export default function App() {
       window.history.pushState({}, "", "/faq");
     } else if (targetRoute === "trust") {
       window.history.pushState({}, "", "/trust");
-    } else if (targetRoute === "downloadcli") {
-      window.history.pushState({}, "", "/downloadcli");
     } else if (newRoute === "ideas") {
       window.history.pushState({}, "", "/ideas");
     } else if (newRoute === "landing") {
@@ -4323,15 +4316,6 @@ export default function App() {
             </div>
           )}
 
-          {route === "downloadcli" && (
-            <div className="flex-grow flex flex-col h-full bg-transparent overflow-y-auto">
-              <DownloadCliPage
-                onBack={() => navigateTo(activeRoom ? "chat" : "gate")}
-                onOpenTerminal={() => navigateTo("gate")}
-              />
-            </div>
-          )}
-
           {LEGAL_PATHS.includes(route as LegalPageKind) && (
             <div className="flex-grow flex flex-col h-full bg-transparent overflow-y-auto p-3 h-[calc(100dvh-20px)]">
               <LegalPage
@@ -4774,15 +4758,6 @@ export default function App() {
                     navigateTo("gate");
                   }
                 }}
-              />
-            </div>
-          )}
-
-          {route === "downloadcli" && (
-            <div className="flex-grow flex flex-col h-full bg-transparent overflow-y-auto">
-              <DownloadCliPage
-                onBack={() => navigateTo(activeRoom ? "chat" : "gate")}
-                onOpenTerminal={() => navigateTo("gate")}
               />
             </div>
           )}
